@@ -1,84 +1,137 @@
-// 1. Updated Model to Flash-Lite for higher quota limits
 const DEFAULT_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash-lite";
 const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/${DEFAULT_MODEL}:generateContent`;
 
+// 🔥 Simple in-memory cache (works on Vercel instance)
+const cache = new Map();
+
+// ⏱️ Throttle control
+let lastCallTime = 0;
+
+// 🧠 Convert messages
 function toGeminiContents(messages) {
   return (Array.isArray(messages) ? messages : [])
-    .filter((message) => message && message.content)
-    .map((message) => ({
-      role: message.role === "assistant" ? "model" : "user",
-      parts: [{ text: String(message.content) }],
+    .filter((m) => m && m.content)
+    .map((m) => ({
+      role: m.role === "assistant" ? "model" : "user",
+      parts: [{ text: String(m.content) }],
     }));
 }
 
+// 🧠 Extract response text
 function extractText(data) {
-  const candidate = data && data.candidates && data.candidates[0];
-  const parts = candidate && candidate.content && candidate.content.parts;
+  const parts = data?.candidates?.[0]?.content?.parts;
   if (!Array.isArray(parts)) return "";
-  return parts
-    .map((part) => (typeof part.text === "string" ? part.text : ""))
-    .join("")
-    .trim();
+  return parts.map(p => p.text || "").join("").trim();
+}
+
+// ⏳ Throttle (1 request/sec)
+async function throttle() {
+  const now = Date.now();
+  if (now - lastCallTime < 1000) {
+    await new Promise(r => setTimeout(r, 1000));
+  }
+  lastCallTime = Date.now();
+}
+
+// 🔁 Retry with exponential backoff
+async function callGemini(body, retries = 3) {
+  try {
+    await throttle();
+
+    const res = await fetch(GEMINI_URL, body);
+
+    if (res.status === 429 && retries > 0) {
+      const wait = 2000 * (4 - retries);
+      await new Promise(r => setTimeout(r, wait));
+      return callGemini(body, retries - 1);
+    }
+
+    return res;
+  } catch (err) {
+    if (retries > 0) {
+      await new Promise(r => setTimeout(r, 2000));
+      return callGemini(body, retries - 1);
+    }
+    throw err;
+  }
 }
 
 module.exports = async (req, res) => {
   res.setHeader("Content-Type", "application/json; charset=utf-8");
 
   if (req.method !== "POST") {
-    res.status(405).end(JSON.stringify({ error: "Method not allowed" }));
-    return;
+    return res.status(405).json({ error: "Method not allowed" });
   }
 
   if (!process.env.GEMINI_API_KEY) {
-    res.status(500).end(JSON.stringify({ error: "Missing GEMINI_API_KEY on the server." }));
-    return;
+    return res.status(500).json({ error: "Missing GEMINI_API_KEY" });
   }
 
   try {
     const { system, messages } = req.body || {};
-    
-    // 2. Added a simple fetch with the API Key
-    const response = await fetch(GEMINI_URL, {
+
+    // 🔑 Cache key (important for your CPT use case)
+    const cacheKey = JSON.stringify({ system, messages });
+
+    // ⚡ Return cached response
+    if (cache.has(cacheKey)) {
+      return res.status(200).json({ text: cache.get(cacheKey), cached: true });
+    }
+
+    const requestBody = {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         "x-goog-api-key": process.env.GEMINI_API_KEY,
       },
       body: JSON.stringify({
-        systemInstruction: system ? { parts: [{ text: String(system) }] } : undefined,
+        systemInstruction: system
+          ? { parts: [{ text: String(system) }] }
+          : undefined,
         contents: toGeminiContents(messages),
         generationConfig: {
           temperature: 0.4,
-          maxOutputTokens: 1400,
+          maxOutputTokens: 600, // ✅ reduced
         },
       }),
-    });
+    };
 
+    const response = await callGemini(requestBody);
     const data = await response.json();
 
     if (!response.ok) {
-      const message = (data && data.error && data.error.message) || "Gemini request failed.";
-      
-      // 3. Handle the 429 Quota error specifically
       if (response.status === 429) {
-        return res.status(429).json({ 
-          error: "Payer Guidance is currently busy. Please wait 30 seconds and try again.",
-          retryAfter: 30 
+        return res.status(429).json({
+          error: "Server busy (rate limit). Please retry in a few seconds.",
+          retryAfter: 10,
         });
       }
 
-      res.status(response.status).end(JSON.stringify({ error: message }));
-      return;
+      return res.status(response.status).json({
+        error: data?.error?.message || "Gemini request failed",
+      });
     }
 
     const text = extractText(data);
+
     if (!text) {
-      res.status(502).end(JSON.stringify({ error: "Gemini returned an empty response." }));
-      return;
+      return res.status(502).json({ error: "Empty response from Gemini" });
     }
 
-    res.status(200).end(JSON.stringify({ text }));
-  } catch (error) {
-    res.status(500).end(JSON.stringify({ error: error?.message || "Unexpected server error." }));
+    // 💾 Store in cache
+    cache.set(cacheKey, text);
+
+    // Optional: limit cache size
+    if (cache.size > 100) {
+      const firstKey = cache.keys().next().value;
+      cache.delete(firstKey);
+    }
+
+    return res.status(200).json({ text });
+
+  } catch (err) {
+    return res.status(500).json({
+      error: err?.message || "Unexpected server error",
+    });
   }
 };
