@@ -1,4 +1,5 @@
-const DEFAULT_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+// 1. Updated Model to Flash-Lite for higher quota limits
+const DEFAULT_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash-lite";
 const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/${DEFAULT_MODEL}:generateContent`;
 
 function toGeminiContents(messages) {
@@ -35,6 +36,8 @@ module.exports = async (req, res) => {
 
   try {
     const { system, messages } = req.body || {};
+    
+    // 2. Added a simple fetch with the API Key
     const response = await fetch(GEMINI_URL, {
       method: "POST",
       headers: {
@@ -52,9 +55,18 @@ module.exports = async (req, res) => {
     });
 
     const data = await response.json();
+
     if (!response.ok) {
-      const message =
-        (data && data.error && data.error.message) || "Gemini request failed.";
+      const message = (data && data.error && data.error.message) || "Gemini request failed.";
+      
+      // 3. Handle the 429 Quota error specifically
+      if (response.status === 429) {
+        return res.status(429).json({ 
+          error: "Payer Guidance is currently busy. Please wait 30 seconds and try again.",
+          retryAfter: 30 
+        });
+      }
+
       res.status(response.status).end(JSON.stringify({ error: message }));
       return;
     }
@@ -67,8 +79,6 @@ module.exports = async (req, res) => {
 
     res.status(200).end(JSON.stringify({ text }));
   } catch (error) {
-    res
-      .status(500)
-      .end(JSON.stringify({ error: error && error.message ? error.message : "Unexpected server error." }));
+    res.status(500).end(JSON.stringify({ error: error?.message || "Unexpected server error." }));
   }
 };
