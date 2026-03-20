@@ -1,0 +1,1267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PayerIQ — RCM Intelligence</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&family=Syne:wght@700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#030810;--cyan:#00e5ff;--red:#ff3d5e;--green:#00e5a0;--amber:#ffb800;--violet:#a78bfa;--tx:#e2f0ff;--tx2:#5a8aaa;--tx3:#1e3a52;}
+*{box-sizing:border-box;margin:0;padding:0;}
+html,body{height:100%;background:var(--bg);font-family:'Inter',sans-serif;color:var(--tx);overflow:hidden;}
+#app{display:flex;flex-direction:column;height:100vh;position:relative;}
+::-webkit-scrollbar{width:3px;height:3px;}
+::-webkit-scrollbar-thumb{background:rgba(0,229,255,0.18);border-radius:3px;}
+.bg{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;}
+.bg-grid{position:absolute;inset:0;background-image:linear-gradient(rgba(0,229,255,0.025) 1px,transparent 1px),linear-gradient(90deg,rgba(0,229,255,0.025) 1px,transparent 1px);background-size:44px 44px;animation:gridMove 12s linear infinite;}
+.bg-r1{position:absolute;top:-10%;left:20%;width:500px;height:500px;border-radius:50%;background:radial-gradient(circle,rgba(0,80,160,0.12),transparent 70%);}
+.bg-r2{position:absolute;bottom:0;right:5%;width:500px;height:500px;border-radius:50%;background:radial-gradient(circle,rgba(124,58,237,0.07),transparent 70%);}
+.scan{position:absolute;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,rgba(0,229,255,0.15),rgba(0,229,255,0.4),rgba(0,229,255,0.15),transparent);animation:scanMove 7s linear infinite;}
+@keyframes gridMove{0%{background-position:0 0}100%{background-position:44px 44px}}
+@keyframes scanMove{0%{top:-5%}100%{top:110%}}
+@keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+@keyframes glowPulse{0%,100%{box-shadow:0 0 8px rgba(0,229,255,0.2)}50%{box-shadow:0 0 24px rgba(0,229,255,0.5)}}
+@keyframes livePulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:0;transform:scale(2)}}
+@keyframes dotBlink{0%,100%{opacity:.2;transform:translateY(0)}50%{opacity:1;transform:translateY(-5px)}}
+.fadeup{animation:fadeUp .35s cubic-bezier(.16,1,.3,1) both;}
+.topbar{height:56px;display:flex;align-items:center;padding:0 20px;gap:16px;background:rgba(3,8,16,0.95);border-bottom:1px solid rgba(0,229,255,0.1);backdrop-filter:blur(20px);flex-shrink:0;z-index:50;position:relative;}
+.logo-icon{width:32px;height:32px;border-radius:8px;background:linear-gradient(135deg,rgba(0,229,255,0.16),rgba(124,58,237,0.16));border:1px solid rgba(0,229,255,0.3);display:flex;align-items:center;justify-content:center;font-size:15px;animation:glowPulse 3s ease infinite;flex-shrink:0;}
+.logo-name{font-family:'Orbitron',monospace;font-weight:900;font-size:14px;letter-spacing:2px;color:var(--tx);line-height:1;}
+.logo-name span{color:var(--cyan);}
+.logo-sub{font-family:'JetBrains Mono',monospace;font-size:7px;color:rgba(0,229,255,0.3);letter-spacing:2.5px;margin-top:2px;}
+.breadcrumb{flex:1;display:flex;align-items:center;gap:8px;overflow:hidden;}
+.bc-payer{display:flex;align-items:center;gap:7px;background:rgba(0,229,255,0.05);border:1px solid rgba(0,229,255,0.14);border-radius:20px;padding:4px 13px 4px 8px;max-width:220px;overflow:hidden;}
+.bc-av{width:20px;height:20px;border-radius:5px;background:linear-gradient(135deg,rgba(0,229,255,0.2),rgba(124,58,237,0.2));display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-size:7px;font-weight:700;color:var(--cyan);flex-shrink:0;}
+.bc-name{font-size:12px;font-weight:500;color:rgba(0,229,255,0.7);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.bc-sep{color:rgba(0,229,255,0.18);font-size:14px;}
+.bc-cat{display:flex;align-items:center;gap:5px;border-radius:20px;padding:4px 11px;border:1px solid;font-family:'JetBrains Mono',monospace;font-size:11px;letter-spacing:.5px;font-weight:600;flex-shrink:0;}
+.status-pill{display:flex;align-items:center;gap:6px;background:rgba(0,229,160,0.06);border:1px solid rgba(0,229,160,0.22);border-radius:20px;padding:5px 11px;flex-shrink:0;}
+.status-dot-wrap{position:relative;width:7px;height:7px;}
+.status-ring{position:absolute;inset:0;border-radius:50%;background:var(--green);animation:livePulse 2s ease infinite;opacity:.5;}
+.status-core{position:absolute;inset:0;border-radius:50%;background:var(--green);}
+.status-text{font-family:'JetBrains Mono',monospace;font-size:9px;color:var(--green);letter-spacing:1.5px;}
+.body{flex:1;display:flex;overflow:hidden;position:relative;z-index:5;}
+.sidebar{width:212px;flex-shrink:0;background:rgba(3,8,16,0.72);border-right:1px solid rgba(0,229,255,0.08);display:flex;flex-direction:column;padding:20px 13px 16px;backdrop-filter:blur(16px);overflow-y:auto;}
+.main{flex:1;display:flex;flex-direction:column;overflow:hidden;}
+.sb-title{font-family:'JetBrains Mono',monospace;font-size:8.5px;color:rgba(0,229,255,0.28);letter-spacing:2px;margin-bottom:13px;}
+.step-row{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:10px;border:1px solid transparent;transition:all .18s;margin-bottom:2px;}
+.step-row.clickable{cursor:pointer;}
+.step-row.active{background:rgba(0,229,255,0.05);border-color:rgba(0,229,255,0.18);}
+.step-row.clickable:not(.active):hover{background:rgba(0,229,255,0.03);}
+.step-num{width:27px;height:27px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-weight:700;font-size:11px;flex-shrink:0;border:1px solid;}
+.sn-active{background:linear-gradient(135deg,rgba(0,229,255,0.22),rgba(0,100,200,0.15));border-color:rgba(0,229,255,0.5);color:var(--cyan);box-shadow:0 0 12px rgba(0,229,255,0.2);}
+.sn-done{background:rgba(0,229,160,0.1);border-color:rgba(0,229,160,0.4);color:var(--green);}
+.sn-idle{background:rgba(0,229,255,0.04);border-color:rgba(0,229,255,0.08);color:var(--tx3);}
+.sl-active{font-size:12px;font-weight:600;color:var(--tx);}
+.sl-done{font-size:12px;color:rgba(0,229,255,0.4);}
+.sl-idle{font-size:12px;color:var(--tx3);}
+.step-curr{font-size:9px;color:rgba(0,229,255,0.35);font-family:'JetBrains Mono',monospace;letter-spacing:.3px;margin-top:2px;}
+.step-conn{width:1px;height:9px;background:rgba(0,229,255,0.06);margin:0 0 0 22px;}
+.sb-div{height:1px;background:rgba(0,229,255,0.07);margin:15px 0;}
+.payer-card{background:rgba(0,229,255,0.04);border:1px solid rgba(0,229,255,0.1);border-radius:12px;padding:12px;margin-bottom:12px;position:relative;overflow:hidden;}
+.payer-card-line{position:absolute;top:0;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,rgba(0,229,255,0.25),transparent);}
+.payer-card-lbl{font-family:'JetBrains Mono',monospace;font-size:8px;color:rgba(0,229,255,0.25);letter-spacing:1.5px;margin-bottom:8px;}
+.payer-row{display:flex;align-items:center;gap:8px;margin-bottom:11px;}
+.payer-av{width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,rgba(0,229,255,0.15),rgba(124,58,237,0.15));border:1px solid rgba(0,229,255,0.28);display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-size:9px;font-weight:700;color:var(--cyan);flex-shrink:0;}
+.payer-name-sb{font-size:11.5px;font-weight:500;color:var(--tx);line-height:1.35;flex:1;overflow:hidden;}
+.change-btn{width:100%;background:rgba(255,61,94,0.06);border:1px solid rgba(255,61,94,0.2);border-radius:7px;padding:6px;color:rgba(255,61,94,0.65);font-size:10px;cursor:pointer;font-family:'JetBrains Mono',monospace;letter-spacing:.8px;transition:all .15s;}
+.change-btn:hover{background:rgba(255,61,94,0.14);color:var(--red);}
+.cat-sw-btn{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:9px;border:1px solid transparent;background:transparent;cursor:pointer;text-align:left;width:100%;margin-bottom:3px;transition:all .15s;}
+.cat-sw-btn:hover{background:rgba(0,229,255,0.03);border-color:rgba(0,229,255,0.08);}
+.cat-sw-dot{width:5px;height:5px;border-radius:50%;flex-shrink:0;}
+.sb-footer{font-family:'JetBrains Mono',monospace;font-size:8px;color:rgba(0,229,255,0.1);letter-spacing:.8px;text-align:center;line-height:2;}
+.panel{flex:1;overflow-y:auto;display:flex;align-items:center;justify-content:center;padding:28px 22px;}
+.step-badge{display:inline-flex;align-items:center;gap:7px;background:rgba(0,229,255,0.06);border:1px solid rgba(0,229,255,0.14);border-radius:20px;padding:5px 14px;margin-bottom:18px;}
+.badge-dot{width:6px;height:6px;border-radius:50%;background:var(--cyan);animation:livePulse 2s ease infinite;}
+.badge-text{font-family:'JetBrains Mono',monospace;font-size:9px;color:rgba(0,229,255,0.65);letter-spacing:2px;}
+.search-title{font-family:'Orbitron',monospace;font-size:26px;font-weight:900;letter-spacing:-1px;line-height:1.1;margin-bottom:10px;text-align:center;color:var(--tx);}
+.hl{background:linear-gradient(135deg,var(--cyan),var(--violet));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;}
+.search-sub{font-size:13.5px;color:var(--tx2);line-height:1.7;text-align:center;margin-bottom:26px;}
+.search-wrap{position:relative;margin-bottom:20px;}
+.s-icon{position:absolute;left:15px;top:50%;transform:translateY(-50%);font-size:17px;color:rgba(0,229,255,0.25);pointer-events:none;z-index:2;line-height:1;}
+.search-input{width:100%;background:rgba(0,229,255,0.04);border:1px solid rgba(0,229,255,0.2);border-radius:13px;padding:15px 15px 15px 48px;color:var(--tx);font-size:15px;font-family:'Inter',sans-serif;outline:none;transition:all .2s;box-shadow:0 4px 28px rgba(0,0,0,.3);}
+.search-input::placeholder{color:rgba(0,229,255,0.2);}
+.search-input:focus{border-color:rgba(0,229,255,0.5);box-shadow:0 0 0 3px rgba(0,229,255,0.08),0 4px 28px rgba(0,0,0,.3);}
+.ac-list{position:absolute;top:calc(100% + 8px);left:0;right:0;background:rgba(4,12,28,0.98);border:1px solid rgba(0,229,255,0.18);border-radius:13px;z-index:200;box-shadow:0 16px 48px rgba(0,0,0,.8);overflow:hidden;display:none;}
+.ac-item{padding:11px 16px;font-size:13.5px;cursor:pointer;display:flex;align-items:center;gap:9px;border-bottom:1px solid rgba(0,229,255,0.05);color:var(--tx2);transition:background .1s;}
+.ac-item:last-child{border-bottom:none;}
+.ac-item:hover,.ac-item.ac-hl{background:rgba(0,229,255,0.07);color:var(--tx);}
+.ac-item strong{color:var(--cyan);}
+.quick-title{font-family:'JetBrains Mono',monospace;font-size:9px;color:rgba(0,229,255,0.2);letter-spacing:1.5px;margin-bottom:11px;text-align:center;}
+.quick-wrap{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;}
+.quick-pill{background:rgba(0,229,255,0.04);border:1px solid rgba(0,229,255,0.1);border-radius:20px;padding:7px 15px;font-size:12px;color:var(--tx2);cursor:pointer;transition:all .15s;font-family:'Inter',sans-serif;font-weight:500;}
+.quick-pill:hover{border-color:rgba(0,229,255,0.35);color:var(--cyan);background:rgba(0,229,255,0.08);}
+.cat-title{font-family:'Orbitron',monospace;font-size:20px;font-weight:800;color:var(--tx);letter-spacing:-.5px;margin-bottom:6px;text-align:center;}
+.cat-sub{font-size:13px;color:var(--tx2);text-align:center;margin-bottom:24px;}
+.cat-sub b{color:var(--cyan);font-family:'JetBrains Mono',monospace;}
+.cat-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:11px;}
+.cat-card{background:rgba(6,16,36,0.72);border-radius:14px;padding:18px;cursor:pointer;transition:transform .22s,box-shadow .22s,border-color .22s,background .22s;backdrop-filter:blur(14px);position:relative;overflow:hidden;}
+.cat-card:hover{transform:translateY(-4px);}
+.cat-top-line{position:absolute;top:0;left:0;right:0;height:1px;}
+.cat-icon-wrap{width:44px;height:44px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:22px;margin-bottom:13px;border:1px solid;}
+.cat-dot{position:absolute;top:14px;right:14px;width:6px;height:6px;border-radius:50%;}
+.cat-label{font-family:'Syne',sans-serif;font-size:13px;font-weight:700;color:var(--tx);margin-bottom:4px;}
+.cat-desc{font-size:11.5px;color:var(--tx3);line-height:1.5;}
+.chat-scroll{flex:1;overflow-y:auto;padding:20px 22px;}
+.chat-inner{max-width:820px;margin:0 auto;display:flex;flex-direction:column;gap:18px;}
+.msg-row{display:flex;gap:11px;}
+.msg-row.user{flex-direction:row-reverse;}
+.msg-av{width:33px;height:33px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:700;flex-shrink:0;margin-top:2px;border:1px solid;}
+.msg-av.ai-av{background:linear-gradient(135deg,rgba(0,229,255,0.14),rgba(124,58,237,0.14));border-color:rgba(0,229,255,0.28);color:var(--cyan);box-shadow:0 0 14px rgba(0,229,255,0.12);}
+.msg-av.user-av{background:rgba(0,229,255,0.04);border-color:rgba(0,229,255,0.08);color:var(--tx3);}
+.bubble{border-radius:13px;padding:13px 17px;font-size:13.5px;line-height:1.72;position:relative;overflow:hidden;}
+.ai-bubble{background:rgba(6,16,36,0.82);border:1px solid rgba(0,229,255,0.1);border-radius:4px 13px 13px 13px;}
+.ai-bubble::before{content:'';position:absolute;top:0;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,rgba(0,229,255,0.12),transparent);}
+.user-bubble{background:rgba(0,229,255,0.05);border:1px solid rgba(0,229,255,0.08);border-radius:13px 4px 13px 13px;font-family:'JetBrains Mono',monospace;font-size:11.5px;color:rgba(0,229,255,0.7);white-space:pre-wrap;}
+.msg-time{font-size:9.5px;color:var(--tx3);margin-top:4px;font-family:'JetBrains Mono',monospace;letter-spacing:.3px;}
+.msg-time.right{text-align:right;}
+.ai-body h3{font-family:'Orbitron',monospace;font-size:10px;font-weight:700;color:var(--cyan);margin:14px 0 7px;padding-bottom:5px;border-bottom:1px solid rgba(0,229,255,0.1);letter-spacing:2px;text-transform:uppercase;}
+.ai-body h3:first-child{margin-top:0;}
+.ai-body ul{padding-left:18px;margin:7px 0;}
+.ai-body li{margin-bottom:5px;color:var(--tx2);line-height:1.7;font-size:13px;}
+.ai-body li strong,.ai-body strong{color:var(--tx);font-weight:600;}
+.ai-body p{margin-bottom:9px;color:var(--tx2);line-height:1.75;font-size:13px;}
+.ai-body p:last-child{margin-bottom:0;}
+.ai-body a{color:var(--cyan);}
+.hbox{background:linear-gradient(135deg,rgba(0,229,255,0.06),rgba(0,184,217,0.03));border:1px solid rgba(0,229,255,0.18);border-left:2px solid var(--cyan);border-radius:8px;padding:11px 14px;margin:9px 0;font-size:13px;color:var(--tx2);}
+.wbox{background:linear-gradient(135deg,rgba(255,184,0,0.06),rgba(200,120,0,0.03));border:1px solid rgba(255,184,0,0.18);border-left:2px solid var(--amber);border-radius:8px;padding:11px 14px;margin:9px 0;font-size:13px;color:#c9a840;}
+.tbox{background:linear-gradient(135deg,rgba(0,229,160,0.06),rgba(0,180,100,0.03));border:1px solid rgba(0,229,160,0.18);border-left:2px solid var(--green);border-radius:8px;padding:11px 14px;margin:9px 0;font-size:13px;color:#5dbf94;}
+.dbox{background:linear-gradient(135deg,rgba(255,61,94,0.06),rgba(180,0,30,0.03));border:1px solid rgba(255,61,94,0.18);border-left:2px solid var(--red);border-radius:8px;padding:11px 14px;margin:9px 0;font-size:13px;color:#c45570;}
+.typing-row{display:flex;gap:11px;}
+.typing-bubble{background:rgba(6,16,36,0.82);border:1px solid rgba(0,229,255,0.1);border-radius:4px 13px 13px 13px;padding:13px 18px;display:flex;align-items:center;gap:9px;}
+.typing-label{font-family:'JetBrains Mono',monospace;font-size:10px;color:rgba(0,229,255,0.3);letter-spacing:2px;}
+.dot1,.dot2,.dot3{width:5px;height:5px;border-radius:50%;background:var(--cyan);box-shadow:0 0 6px var(--cyan);}
+.dot1{animation:dotBlink 1.2s 0s ease infinite;}
+.dot2{animation:dotBlink 1.2s .18s ease infinite;}
+.dot3{animation:dotBlink 1.2s .36s ease infinite;}
+.input-bar{padding:12px 22px 15px;border-top:1px solid rgba(0,229,255,0.07);background:rgba(3,8,16,0.9);backdrop-filter:blur(20px);flex-shrink:0;}
+.input-inner{max-width:820px;margin:0 auto;}
+.input-wrap{display:flex;gap:9px;background:rgba(0,229,255,0.03);border:1px solid rgba(0,229,255,0.1);border-radius:13px;padding:7px 8px 7px 15px;transition:border-color .2s;}
+.input-wrap:focus-within{border-color:rgba(0,229,255,0.28);box-shadow:0 0 18px rgba(0,229,255,0.05);}
+.fu-input{flex:1;background:none;border:none;outline:none;color:var(--tx);font-size:13px;padding:5px 0;resize:none;max-height:120px;line-height:1.5;font-family:'Inter',sans-serif;}
+.fu-input::placeholder{color:var(--tx3);}
+.send-btn{background:linear-gradient(135deg,rgba(0,229,255,0.14),rgba(124,58,237,0.1));border:1px solid rgba(0,229,255,0.2);border-radius:9px;width:36px;height:36px;color:var(--cyan);cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;align-self:flex-end;margin-bottom:1px;font-size:14px;transition:all .2s;}
+.send-btn:hover{box-shadow:0 0 20px rgba(0,229,255,0.25);transform:scale(1.06);background:linear-gradient(135deg,rgba(0,229,255,0.24),rgba(124,58,237,0.2));}
+.send-btn:disabled{opacity:.4;cursor:not-allowed;transform:none;}
+.sug-row{display:flex;gap:6px;margin-top:8px;overflow-x:auto;padding-bottom:2px;}
+.sug-row::-webkit-scrollbar{display:none;}
+.sug-chip{background:rgba(0,229,255,0.04);border:1px solid rgba(0,229,255,0.09);border-radius:16px;padding:5px 12px;font-size:11.5px;color:var(--tx3);white-space:nowrap;flex-shrink:0;cursor:pointer;font-family:'Inter',sans-serif;transition:all .15s;}
+.sug-chip:hover{border-color:rgba(0,229,255,0.3);color:var(--cyan);background:rgba(0,229,255,0.08);}
+.form-card{background:rgba(5,14,32,0.92);border-radius:16px;overflow:hidden;position:relative;}
+.form-top-line{position:absolute;top:0;left:0;right:0;height:1px;}
+.form-header{padding:16px 20px;display:flex;align-items:center;gap:12px;border-bottom:1px solid;}
+.form-hicon{width:42px;height:42px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0;border:1px solid;}
+.form-htitle{font-family:'Syne',sans-serif;font-size:14px;font-weight:700;color:var(--tx);}
+.form-hsub{font-size:10px;font-family:'JetBrains Mono',monospace;margin-top:2px;letter-spacing:.5px;}
+.form-hbadge{margin-left:auto;display:flex;align-items:center;gap:6px;border-radius:20px;padding:4px 11px;border:1px solid;flex-shrink:0;}
+.form-hdot{width:6px;height:6px;border-radius:50%;animation:livePulse 2s ease infinite;}
+.form-hbadge-text{font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:1px;}
+.form-body{padding:20px;}
+.field{margin-bottom:14px;}
+.field-label-row{display:flex;align-items:center;gap:7px;margin-bottom:6px;}
+.field-lbl{font-size:10px;font-family:'JetBrains Mono',monospace;letter-spacing:1.2px;text-transform:uppercase;font-weight:500;}
+.badge-req{font-size:9px;font-family:'JetBrains Mono',monospace;color:var(--red);background:rgba(255,61,94,0.1);border:1px solid rgba(255,61,94,0.28);border-radius:4px;padding:1px 6px;}
+.badge-opt{font-size:9px;font-family:'JetBrains Mono',monospace;color:var(--tx3);background:rgba(30,58,82,0.15);border:1px solid rgba(30,58,82,0.2);border-radius:4px;padding:1px 6px;}
+.nx-inp{width:100%;background:rgba(0,229,255,0.03);border:1px solid rgba(0,229,255,0.14);border-radius:9px;padding:10px 13px;color:var(--tx);font-size:13px;font-family:'Inter',sans-serif;outline:none;transition:all .2s;}
+.nx-inp::placeholder{color:var(--tx3);}
+.nx-inp:focus{border-color:rgba(0,229,255,0.45);box-shadow:0 0 10px rgba(0,229,255,0.1);}
+.nx-sel{width:100%;background:rgba(0,229,255,0.03);border:1px solid rgba(0,229,255,0.14);border-radius:9px;padding:10px 28px 10px 13px;color:var(--tx);font-size:13px;font-family:'Inter',sans-serif;outline:none;appearance:none;cursor:pointer;transition:all .2s;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 10 10'%3E%3Cpath fill='%231e3a52' d='M5 7L1 3h8z'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center;}
+.nx-sel:focus{border-color:rgba(0,229,255,0.45);box-shadow:0 0 10px rgba(0,229,255,0.1);}
+.nx-sel option{background:#060d1a;color:var(--tx);}
+.nx-ta{width:100%;background:rgba(0,229,255,0.03);border:1px solid rgba(0,229,255,0.14);border-radius:9px;padding:10px 13px;color:var(--tx);font-size:13px;font-family:'Inter',sans-serif;outline:none;resize:vertical;line-height:1.6;transition:all .2s;}
+.nx-ta::placeholder{color:var(--tx3);}
+.nx-ta:focus{border-color:rgba(0,229,255,0.45);box-shadow:0 0 10px rgba(0,229,255,0.1);}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+.g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;}
+.add-row{display:flex;gap:8px;}
+.add-row .nx-inp{flex:1;}
+.add-btn{border-radius:9px;padding:0 16px;font-family:'JetBrains Mono',monospace;font-size:10px;cursor:pointer;font-weight:600;letter-spacing:.8px;transition:all .15s;border:1px solid;}
+.tag-wrap{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px;}
+.tag{border-radius:7px;padding:3px 9px;font-size:11.5px;font-family:'JetBrains Mono',monospace;display:inline-flex;align-items:center;gap:5px;border:1px solid;max-width:300px;}
+.tag span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.tag-x{cursor:pointer;opacity:.4;font-size:11px;line-height:1;transition:opacity .15s;flex-shrink:0;}
+.tag-x:hover{opacity:1;}
+.form-div{height:1px;background:linear-gradient(90deg,transparent,rgba(0,229,255,0.1),transparent);margin:6px 0 17px;}
+.form-sub{width:100%;border-radius:10px;padding:13px 20px;font-family:'Syne',sans-serif;font-weight:700;font-size:13px;cursor:pointer;letter-spacing:.5px;transition:all .2s;display:flex;align-items:center;justify-content:center;gap:8px;border:1px solid;}
+.form-sub:hover{transform:translateY(-1px);}
+.den-sel{width:100%;background:rgba(255,61,94,0.04);border:1px solid rgba(255,61,94,0.18);border-radius:9px;padding:10px 28px 10px 13px;color:var(--tx);font-size:13px;font-family:'Inter',sans-serif;outline:none;appearance:none;cursor:pointer;transition:all .2s;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 10 10'%3E%3Cpath fill='%23ff3d5e' d='M5 7L1 3h8z'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center;}
+.den-sel:focus{border-color:rgba(255,61,94,0.45);outline:none;}
+.den-sel option{background:#060d1a;color:var(--tx);}
+.den-inp{width:100%;background:rgba(255,61,94,0.03);border:1px solid rgba(255,61,94,0.14);border-radius:9px;padding:10px 13px;color:var(--tx);font-size:13px;font-family:'Inter',sans-serif;outline:none;transition:all .2s;margin-top:7px;}
+.den-inp::placeholder{color:var(--tx3);}
+.den-inp:focus{border-color:rgba(255,61,94,0.45);outline:none;}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="bg"><div class="bg-grid"></div><div class="bg-r1"></div><div class="bg-r2"></div><div class="scan"></div></div>
+  <div class="topbar">
+    <div style="display:flex;align-items:center;gap:9px;flex-shrink:0;">
+      <div class="logo-icon">⚡</div>
+      <div><div class="logo-name">PAYER<span>IQ</span></div><div class="logo-sub">RCM INTELLIGENCE</div></div>
+    </div>
+    <div class="breadcrumb" id="breadcrumb"></div>
+    <div class="status-pill"><div class="status-dot-wrap"><div class="status-ring"></div><div class="status-core"></div></div><span class="status-text">ONLINE</span></div>
+  </div>
+  <div class="body">
+    <div class="sidebar" id="sidebar"></div>
+    <div class="main" id="main"></div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════
+// COMPREHENSIVE ACCURATE DENIAL CODES (CMS-standard)
+// ═══════════════════════════════════════════════════
+var DC = {
+  // CO - Contractual Obligation (payer responsibility)
+  "CO-1":"Deductible amount",
+  "CO-2":"Coinsurance amount",
+  "CO-3":"Co-payment amount",
+  "CO-4":"Procedure code inconsistent with modifier used, or modifier missing",
+  "CO-5":"Procedure code inconsistent with place of service",
+  "CO-6":"Procedure code inconsistent with patient age",
+  "CO-7":"Procedure code inconsistent with patient gender",
+  "CO-8":"Procedure code inconsistent with provider type/specialty (taxonomy)",
+  "CO-9":"Diagnosis inconsistent with patient age",
+  "CO-10":"Diagnosis inconsistent with patient gender",
+  "CO-11":"Diagnosis inconsistent with procedure",
+  "CO-13":"Date of death precedes date of service",
+  "CO-15":"Authorization number missing, invalid, or does not apply to billed services",
+  "CO-16":"Claim/service lacks information or has submission/billing errors",
+  "CO-18":"Exact duplicate claim/service",
+  "CO-19":"Work-related injury/illness — liability of Workers Compensation carrier",
+  "CO-20":"Injury/illness covered by liability carrier",
+  "CO-21":"Injury/illness covered by no-fault carrier",
+  "CO-22":"Care may be covered by another payer per Coordination of Benefits (COB)",
+  "CO-23":"Impact of prior payer(s) adjudication including payments/adjustments",
+  "CO-24":"Charges covered under capitation agreement/managed care plan",
+  "CO-26":"Expenses incurred prior to coverage effective date",
+  "CO-27":"Expenses incurred after coverage terminated",
+  "CO-29":"Timely filing limit exceeded",
+  "CO-31":"Patient not identified as insured",
+  "CO-32":"Dependent not eligible as defined under plan",
+  "CO-33":"Insured has no dependent coverage",
+  "CO-35":"Lifetime benefit maximum reached",
+  "CO-39":"Services denied — prior authorization/pre-certification was requested but denied",
+  "CO-40":"Charges do not meet qualifications for emergency/urgent care",
+  "CO-45":"Charge exceeds fee schedule / maximum allowable / contracted rate",
+  "CO-49":"Routine/preventive services not covered under current plan",
+  "CO-50":"Medical necessity denial — service not deemed medically necessary by payer",
+  "CO-51":"Not reasonable and necessary per payer determination",
+  "CO-55":"Experimental/investigational procedure — not covered",
+  "CO-57":"Referral/authorization requirements not met",
+  "CO-58":"Inappropriate or invalid place of service",
+  "CO-59":"Multiple/concurrent procedure reduction applied (NCCI or plan edit)",
+  "CO-96":"Non-covered charge(s) — general plan exclusion",
+  "CO-97":"Service/procedure bundled into payment of another adjudicated service (NCCI bundling)",
+  "CO-109":"Claim/service not covered by this payer — submit to correct payer",
+  "CO-119":"Benefit maximum for this time period or occurrence has been reached",
+  "CO-125":"Adjusted due to submission/billing error",
+  "CO-140":"Patient/insured health ID number and name do not match",
+  "CO-146":"Diagnosis code not valid for the date(s) of service reported",
+  "CO-150":"Level of service not supported by information submitted",
+  "CO-151":"Frequency of services not supported by information submitted (MUE exceeded)",
+  "CO-163":"Attachment referenced on claim was not received",
+  "CO-165":"Referral absent or exceeded authorized number of visits",
+  "CO-167":"Diagnosis not covered under this plan",
+  "CO-170":"Payment denied — provider type/facility combination not eligible",
+  "CO-171":"Service within global period of another procedure",
+  "CO-173":"Code removed from fee schedule / no longer covered",
+  "CO-176":"Patient eligibility/benefit requirements not met",
+  "CO-178":"Authorization number and claim do not match",
+  "CO-182":"Procedure deemed experimental/investigational",
+  "CO-183":"Procedure denied based on diagnosis (LCD/NCD coverage criteria)",
+  "CO-185":"Rendering provider not eligible to perform service billed",
+  "CO-197":"Prior authorization/pre-certification/notification absent",
+  "CO-198":"Prior authorization exceeded — services beyond authorized scope",
+  "CO-199":"Revenue code and procedure code do not match",
+  "CO-204":"Service/equipment/drug not covered under patient's current benefit plan",
+  "CO-210":"Prior authorization not obtained in a timely fashion",
+  "CO-252":"Prior authorization required and not obtained",
+  // PR - Patient Responsibility
+  "PR-1":"Deductible amount (patient responsibility)",
+  "PR-2":"Coinsurance amount (patient responsibility)",
+  "PR-3":"Co-payment amount (patient responsibility)",
+  "PR-26":"Expenses incurred before coverage began (patient responsibility)",
+  "PR-27":"Expenses incurred after coverage ended (patient responsibility)",
+  "PR-96":"Non-covered charge (patient responsibility)",
+  "PR-119":"Benefit maximum reached (patient responsibility)",
+  "PR-204":"Service not covered under patient's current benefit plan (patient responsibility)",
+  // OA - Other Adjustment
+  "OA-18":"Exact duplicate claim/service",
+  "OA-23":"Prior payer adjudication impact — secondary billing",
+  "OA-109":"Claim not covered by this payer — forward to correct payer",
+  // N-Codes (RARC - Remittance Advice Remark Codes)
+  "N4":"Missing/incomplete/invalid prior authorization number",
+  "N10":"Payment based on findings of utilization review/management organization",
+  "N15":"Patient not eligible for referred service",
+  "N30":"Patient ineligible for this service",
+  "N56":"Procedure code not correct or valid for services/date billed",
+  "N61":"Consult plan benefit documents for restrictions on this service",
+  "N76":"Missing/incomplete/invalid diagnosis or condition code",
+  "N79":"Service incompatible with patient location information",
+  "N104":"Claim not payable under our jurisdiction area",
+  "N105":"Misdirected claim for HMO enrollee",
+  "N107":"Related qualifying claim/service not identified",
+  "N115":"Decision based on a Local Coverage Determination (LCD)",
+  "N119":"Denied/reduced — precertification/authorization absent or exceeded",
+  "N121":"Medical record does not support code billed",
+  "N122":"Add-on code billed without primary procedure",
+  "N130":"Consult plan benefit documents/guidelines for service restrictions",
+  "N131":"Must submit to primary carrier before submitting to this payer",
+  "N159":"Level of service not supported by documentation submitted",
+  "N160":"Identified as duplicate claim",
+  "N165":"Procedure code not valid on date(s) of service",
+  "N180":"Requires additional documentation to support payment",
+  "N210":"You may appeal this decision",
+  "N213":"Missing/incomplete/invalid authorization number",
+  "N265":"Missing/incomplete/invalid ordering/referring provider NPI",
+  "N286":"Service bundled — mutually exclusive per NCCI edits",
+  "N350":"Missing/incomplete/invalid referring/ordering provider information",
+  "N362":"Number of days or units not covered",
+  "N381":"Consult contractual agreement for coverage restrictions",
+  "N435":"Claim/service lacks required documentation for processing",
+  "N517":"Physician interpretation not paid separately",
+  // MA codes (Medicare-specific RARC)
+  "MA01":"If you disagree with this decision, you may appeal per your contract",
+  "MA04":"Secondary payment cannot be considered without primary payer payment info",
+  "MA15":"Claim split — processed as two or more claims",
+  "MA18":"Claim forwarded to supplemental insurer",
+  "MA20":"Informational remittance — Medicare demonstration; no payment",
+  "MA30":"Missing/incomplete/invalid type of bill",
+  "MA55":"Not covered as hospital inpatient service",
+  "MA56":"Provider did not file a timely claim",
+  "MA83":"Did not indicate whether Medicare is primary or secondary payer",
+  "MA88":"Missing/incomplete/invalid insured date of birth",
+  // B-Codes (RARC)
+  "B7":"Provider not certified/eligible for this procedure on date of service",
+  "B9":"Services not covered — patient enrolled in managed care plan",
+  // M-Codes (RARC)
+  "M15":"Separately billed services/tests bundled into another service",
+  "M20":"Missing/incomplete/invalid HCPCS modifier",
+  "M51":"Missing/incomplete/invalid release of information authorization",
+  "M76":"Missing/incomplete/invalid tooth number",
+  "M86":"Service denied because payment already made for same/similar procedure within set timeframe",
+  "M87":"Claim/service denied based on payer's limitation of liability"
+};
+
+// NOTE: If a payer is not found in the list, users can type any name and press Enter to use it directly.
+var PAYERS = [
+// ── NATIONAL COMMERCIAL ──
+"Aetna","Aetna Better Health","Aetna Medicare Advantage","Cigna","Cigna Behavioral Health","Cigna Medicare Advantage","Cigna HealthSpring",
+"UnitedHealthcare","UnitedHealthcare Medicare Advantage","UnitedHealthcare Oxford","United Behavioral Health Optum","United Healthcare Community Plan","UnitedHealthcare of the Mid-Atlantic",
+"Humana","Humana Medicare Advantage","Humana Medical Plan","Humana Dental","Humana CareSource","Humana Military",
+"Anthem Blue Cross BlueShield","Anthem Colorado","Anthem CT","Anthem Maine","Anthem Medicare Advantage","Anthem RI","Anthem Virginia","Anthem Indiana","Anthem Ohio","Anthem Wisconsin",
+"Ambetter","Ambetter from IlliniCare","Ambetter from Peach State Health","Ambetter from Sunshine Health","Ambetter from Superior HealthPlan","Ambetter from Arkansas Health and Wellness","Ambetter from Magnolia Health","Ambetter from Home State Health","Ambetter from Celtic Insurance",
+"Oscar Health","Friday Health Plans","Bright Health","Clover Health","Alignment Health Plan",
+// ── BCBS PLANS ──
+"Blue Cross Blue Shield","BCBS Federal Employee Program","BCBS of Alabama","BCBS of Arizona","BCBS of California","BCBS of Colorado","BCBS of Florida","BCBS of Georgia","BCBS of Illinois","BCBS of Indiana","BCBS of Iowa","BCBS of Kansas","BCBS of Kentucky","BCBS of Louisiana","BCBS of Massachusetts","BCBS of Michigan","BCBS of Minnesota","BCBS of Mississippi","BCBS of Missouri","BCBS of Montana","BCBS of Nebraska","BCBS of Nevada","BCBS of New Hampshire","BCBS of New Jersey","BCBS of New Mexico","BCBS of New York","BCBS of North Carolina","BCBS of North Dakota","BCBS of Ohio","BCBS of Oklahoma","BCBS of Oregon","BCBS of Pennsylvania","BCBS of Rhode Island","BCBS of South Carolina","BCBS of South Dakota","BCBS of Tennessee","BCBS of Texas","BCBS of Utah","BCBS of Vermont","BCBS of Virginia","BCBS of Washington","BCBS of West Virginia","BCBS of Wisconsin","BCBS of Wyoming","BCBS of Kansas City",
+"Blue Shield of California","Blue Plus BCBS MN","Blue Cross Complete of Michigan","BlueCare Tennessee","BlueCross BlueShield NC","BlueCross BlueShield SC","BlueChoice HealthPlan SC",
+"Highmark BCBS","Highmark PA","Highmark Medicare Services","Highmark Blue Cross Blue Shield DE","Highmark Blue Cross Blue Shield WV",
+"Capital BlueCross","Capital Blue Cross PA","Independence Blue Cross","Excellus BCBS","CDPHP","MVP Health Care","AllWays Health Partners","CareFirst BlueCross BlueShield","CareFirst DC",
+"Premera Blue Cross","Regence BlueCross BlueShield","Regence BlueShield OR","Cambia Health Solutions","BridgeSpan Health","Asuris Northwest Health",
+// ── MEDICARE / GOVERNMENT ──
+"Medicare","Medicare Part A","Medicare Part B","Medicare Part C","Medicare Part D","Medicare Secondary Payer","Railroad Medicare","Medicare Advantage",
+"Medicaid","Tricare","Tricare East","Tricare for Life","Tricare Prime","Tricare Select","Tricare West","TriWest Healthcare Alliance",
+"Veterans Affairs VA","ChampVA","Indian Health Service","OWCP Department of Labor","Federal Employee Program FEP","GEHA Health Plans",
+// ── MAC (MEDICARE ADMINISTRATIVE CONTRACTORS) ──
+"Noridian Healthcare Solutions","Novitas Solutions","CGS Administrators","Palmetto GBA","First Coast Service Options","WPS Medicare","NGS (National Government Services)","Cahaba GBA",
+// ── MEDICAID MANAGED CARE ──
+"Molina Healthcare","Molina Healthcare LA","Molina Healthcare OH","Molina Healthcare SC","Molina Healthcare UT","Molina Healthcare WA","Molina Healthcare CA","Molina Healthcare IL","Molina Healthcare MI","Molina Healthcare MN","Molina Healthcare NE","Molina Healthcare NM","Molina Healthcare NY","Molina Healthcare TX","Molina Healthcare WI",
+"Centene Corporation","WellCare Health Plans","WellCare Medicare Advantage","WellCare of Georgia","WellCare NC","WellCare SC","WellCare of Kentucky","WellCare of Louisiana","WellCare of New York",
+"Amerigroup","Amerigroup GA","Amerigroup LA","Amerigroup NJ","Amerigroup WA","Amerigroup TX","Amerigroup TN","Amerigroup VA","Amerigroup MD","Amerigroup FL","Amerigroup NV",
+"AmeriHealth Caritas","AmeriHealth Caritas DC","AmeriHealth Caritas LA","AmeriHealth Caritas MS","AmeriHealth Caritas NC","AmeriHealth Caritas PA","AmeriHealth DC","AmeriHealth NJ","AmeriHealth Mercy",
+"CareSource","CareSource GA","CareSource Ohio","CareSource West Virginia","CareSource Indiana","CareSource Kentucky","CareSource Michigan",
+"Peach State Health Management","Sunshine Health","Simply Healthcare","Healthy Blue NC","Healthy Blue LA","Healthy Blue SC","Healthy Blue Nebraska",
+"Buckeye Health Plan","Paramount Advantage","Aultcare","Medical Mutual of Ohio","SummaCare","Aetna Better Health OH",
+"MDwise Indiana","Managed Health Services Indiana","Indiana Medicaid IHCP","Hoosier Care Connect","Hoosier Healthwise",
+"IlliniCare Health","CountyCare Health Plan","NextLevel Health","MedBen","Community Health Advocates IL",
+"TennCare","BlueCare Tennessee","AmeriHealth Caritas Tennessee",
+"Louisiana Healthcare Connections","Healthy Blue LA","Louisiana Medicaid","Community Health Plan Louisiana",
+"Apple Health WA Medicaid","Coordinated Care WA","Community Health Plan of Washington","Molina Healthcare WA","Amerigroup WA","United Healthcare WA Community",
+"OHP Oregon Medicaid","CareOregon","Pacific Source Community Solutions","AllCare Health Plan","Eastern Oregon CCO","Willamette Valley Community Health",
+"MassHealth","Massachusetts Medicaid","NHP (Neighborhood Health Plan)","BMC HealthNet","AllWays Health Partners","CeltiCare Health","Tufts Health Together",
+"HUSKY Health CT Medicaid","Anthem CT Medicaid","Aetna Better Health CT",
+"DentaQuest","Liberty Dental","MCNA Dental",
+// ── CALIFORNIA IPAs AND MEDICAL GROUPS ──
+"Brown and Toland Physicians IPA","Brown and Toland Medical Group",
+"Hill Physicians Medical Group","Hill Physicians IPA",
+"Monarch Health Plan IPA","Monarch IPA","Monarch Medical Group",
+"Heritage Provider Network","Heritage IPA","Regal Medical Group","Lakeside Community Healthcare",
+"AppleCare Medical Group","AppleCare IPA",
+"Prospect Medical Group","Prospect Medical Holdings",
+"AltaMed Health Services","AltaMed IPA",
+"Cedars-Sinai Medical Group","Cedars-Sinai Medical Network",
+"USC Care Medical Group","Keck Medicine USC",
+"Dignity Health Medical Group","CommonSpirit Health Medical Group",
+"St. Joseph Heritage Medical Group","Providence Medical Group CA",
+"PIH Health Physicians","PIH Health IPA",
+"Sharp Community Medical Group","Sharp Rees-Stealy Medical Group","Sharp Grossmont Hospital IPA",
+"Scripps Physician Network","Scripps Clinic Medical Group","Scripps Coastal Medical Group",
+"FACEY Medical Group","Valley Presbyterian IPA",
+"Mission Community Medical Group","Mission IPA",
+"Valley Physicians Network","Valley Physicians Group",
+"NAMM California","Network Access Management Medical",
+"SCIPA (Southern California IPA)","Southern California Physicians IPA",
+"Pacific Alliance Medical Center IPA","PAMC IPA",
+"Nobel ACO","Nobel IPA",
+"Western Riverside Medical Center IPA","WRMC IPA",
+"Beaver Medical Group","Desert Oasis Healthcare","Desert Physicians Network","Desert Community Medical Group",
+"Sutter Health Plus","Sutter Medical Group","Sutter Medical Foundation","Palo Alto Medical Foundation",
+"Sansum Clinic IPA","Santa Barbara Medical Foundation",
+"Natividad Medical Group","Central Coast IPA",
+"Gold Coast Health Plan","Ventura County Medical Center IPA",
+"Inland Empire Health Plan IEHP","San Bernardino IPA","Riverside Physician Network",
+"Inter Valley Health Plan","Foothill Family Service","Los Angeles IPA",
+"Community Physician Network CA","CPN IPA","Affiliated Physicians IPA CA",
+"CalOptima","Orange County IPA","Orange County Medical Association IPA",
+"Valley Oak IPA","Physicians Choice Medical Group","Physicians of Central California IPA",
+"Partnership HealthPlan of California","North Valley IPA","Marin IPA","Solano Physicians IPA",
+"Kern Health Systems","Kern Medical IPA","Kern County Medical Society IPA",
+"Central California Alliance for Health","Community Medical Centers IPA",
+"San Francisco Health Plan","SF Community Clinic Consortium",
+"Santa Clara Family Health Plan","Physicians Medical Group of Santa Clara",
+"Bay Area Physicians for Rural Health","BAPHC IPA",
+"NovaCare CA","HealthSmith IPA",
+"Vybe Medical Group","MedPoint Management","Prospect IPA","Prospect Health Source",
+"IEHP IPA","Inland Empire Physicians","Redlands Community Hospital IPA",
+"St. Bernardine IPA","Community Hospital IPA","Arrowhead Regional IPA",
+// ── TEXAS IPAs AND MEDICAL GROUPS ──
+"Baylor Scott and White Quality Alliance","BSWQA","Baylor Scott and White Health","Baylor Medicine",
+"Texas Children's Physician Group","Texas Children's Health Plan IPA",
+"Memorial Hermann Physician Network","Memorial Hermann Medical Group","Memorial Hermann Accountable Care",
+"Houston Methodist Physician Organization","Houston Methodist IPA",
+"UTHealth Physicians","UT Physicians","UT Southwestern Medical Group",
+"Cook Children's Physician Network","Cook Children's IPA","Cook Children's Health Plan",
+"Texas Health Physicians Group","Texas Health Resources Physicians",
+"Christus Health Plan","Christus Medical Group","Christus IPA",
+"JPS Health Network IPA","John Peter Smith Hospital IPA",
+"Harris Health IPA","Harris County Hospital District Physicians",
+"Community Health Choice TX","Community Health Choice IPA",
+"Parkland Community Health Plan","Parkland Physician Group","Parkland IPA",
+"Sendero Health Plans","CommUnityCare IPA Austin",
+"DFW IPA","Dallas Fort Worth IPA","Dallas IPA","Metroplex IPA",
+"Scott and White Health Plan","Scott and White IPA",
+"Driscoll Children's Health Plan","Driscoll IPA","Driscoll Health Plan",
+"Texas Children's Health Plan","Texas Children's IPA","Kelsey-Seybold IPA","Kelsey Care Advantage",
+"Memorial Physicians","Memorial IPA TX","Methodist IPA Dallas","Methodist Health System IPA",
+"Nexus Health Systems IPA","Texas HealthSpring","BrightSpring Health TX",
+"Valley Baptist Medical Group","Valley Baptist IPA","South Texas IPA","Rio Grande Valley IPA",
+"El Paso IPA","Providence Medical Group TX","El Paso Physicians Medical Center IPA",
+"Corpus Christi Medical Group IPA","Spohn IPA","Christus Spohn IPA",
+// ── FLORIDA IPAs AND MEDICAL GROUPS ──
+"Florida Blue IPA","Florida Blue Medical Group","Physician Partners FL",
+"Memorial Physician Affiliates","Memorial Healthcare System IPA",
+"Baptist Medical Group FL","Baptist Health South Florida IPA","Baptist Health Physicians",
+"Cleveland Clinic Florida Medical Group","Cleveland Clinic IPA FL",
+"Miami-Dade IPA","Broward Health IPA","Palm Beach IPA",
+"Physicians Healthcare Network FL","PHN IPA","Florida Medical Clinic IPA",
+"BayCare Medical Group","BayCare IPA","Bayfront Health IPA",
+"Orlando Health Physician Group","Orlando Health IPA","Florida Hospital Medical Group",
+"AdventHealth Medical Group","AdventHealth IPA",
+"Nicklaus Children's IPA","Jackson Health IPA","Jackson Physician Network",
+"HCA Florida IPA","Lakeland Regional Health IPA",
+"United Physicians IPA FL","Florida Healthcare Plus IPA",
+"FHCP (Family Health Centers of Southwest Florida)","Lee Health IPA","Lee Physician Group",
+"Sarasota Memorial Health IPA","Venice Medical IPA",
+"Covenant Medical Group FL","Covenant IPA FL",
+"ChenMed FL","Chen Senior Medical Center","Conviva Care Center IPA",
+// ── NEW YORK IPAs AND MEDICAL GROUPS ──
+"Healthfirst PHSP","Healthfirst IPA","Healthfirst Medical Group",
+"IPA of NYC","Metropolitan IPA NY","Greater NY IPA",
+"New York Quality Care","NY Quality Care ACO",
+"Montefiore IPA","Montefiore Care Management Organization","Montefiore Medical Group",
+"NewYork-Presbyterian IPA","NYP Medical Group","Columbia Physicians IPA",
+"NYU Langone Medical Group","NYU Langone IPA","NYU Faculty Group Practice",
+"Northwell Health Physician Partners","Northwell IPA","North Shore-LIJ Medical Group",
+"Mount Sinai Physicians","Mount Sinai IPA","Mount Sinai Medical Group NY",
+"Physician Affiliate Group of New York","PAGNY IPA",
+"Prime Care IPA NY","United IPA NY","Bronx IPA","Brooklyn IPA","Queens IPA","Staten Island IPA",
+"CenterLight Healthcare IPA","VNS Choice IPA","VNSNY IPA",
+"Elmhurst Medical IPA","Queens Health Network IPA","NYC Health and Hospitals IPA",
+"Catholic Health IPA NY","Catholic Medical Center IPA",
+"Integracare IPA NY","Community Medical Associates IPA",
+"EmblemHealth IPA","GHI IPA","HIP IPA","Group Health IPA NY",
+"Hudson Valley IPA","Westchester Medical Group IPA","White Plains Hospital IPA",
+"Albany Medical College IPA","Ellis Medicine IPA","St. Peter's Health Partners IPA",
+"CDPHP Medical Group","Capital Region IPA",
+"Rochester Regional Health IPA","Rochester General IPA","Strong IPA","UR Medicine IPA",
+"Excellus IPA","Lifetime Health IPA",
+"Crystal Run Healthcare IPA","Bon Secours IPA NY","St. Anthony Community IPA",
+// ── NEW JERSEY IPAs ──
+"Horizon NJ Health IPA","Horizon BCBSNJ IPA",
+"AmeriHealth NJ IPA","QualCare IPA NJ",
+"Trinitas Regional Medical Center IPA","Atlantic Health IPA","Morristown Medical Group IPA",
+"Virtua Medical Group IPA","Cooper University Health Care IPA","Inspira Health IPA",
+"Hackensack Meridian IPA","Hackensack University Medical Group",
+"Jersey Shore University Medical Group IPA","Monmouth Medical Group IPA",
+"RWJBarnabas Health IPA","Robert Wood Johnson IPA","Barnabas Health IPA",
+"Saint Peter's Healthcare IPA","CentraState IPA","Cenlar IPA NJ",
+"North Jersey Accountable Care IPA","Bergen County IPA","Essex County IPA",
+// ── PENNSYLVANIA IPAs ──
+"UPMC Health Network IPA","UPMC Physician Services","UPMC Medical Group",
+"Jefferson Health IPA","Jefferson Medical Associates","Thomas Jefferson IPA",
+"Temple University Physicians IPA","Temple Health IPA",
+"Einstein Healthcare IPA","Einstein Medical Group",
+"Penn Medicine IPA","Penn Physician IPA","University of Pennsylvania IPA",
+"Geisinger Medical Group","Geisinger Health Plan IPA","Geisinger Commonwealth IPA",
+"Highmark Health IPA","Allegheny Health Network IPA","AHN IPA",
+"PinnacleHealth IPA","UPMC Pinnacle IPA","Penn State Hershey Medical Group IPA",
+"WellSpan Medical Group IPA","Lancaster General Health IPA","LG Health IPA",
+"Lehigh Valley Physician Group IPA","St. Luke's University IPA",
+"Main Line Health IPA","Bryn Mawr Hospital IPA",
+// ── ILLINOIS / MIDWEST IPAs ──
+"Advocate Medical Group IPA","Advocate Aurora Medical Group","Advocate Health Care IPA",
+"Northwestern Medical Group IPA","Northwestern Physicians Group",
+"Rush Medical Group IPA","Rush University Medical Group",
+"NorthShore University Health IPA","NorthShore Medical Group",
+"Edward-Elmhurst Medical Group IPA","Endeavor Health IPA",
+"DuPage Medical Group IPA","Duly Health and Care IPA",
+"OSF Healthcare Medical Group IPA","OSF IPA","OSF HealthCare IPA",
+"AMITA Health Medical Group IPA","Ascension Medical Group IL",
+"UIC Medical Group IPA","University of Illinois Physicians IPA",
+"Cook County Health IPA","Stroger Hospital IPA","Cermak Health IPA",
+"Ingalls Medical Group IPA","South Suburban IPA",
+"PCC Community Wellness IPA","Erie Family Health IPA","Howard Brown Health IPA",
+"Indiana University Health IPA","IU Health Physicians IPA",
+"Eskenazi Health IPA","IU North IPA",
+"Michigan Medicine IPA","University of Michigan Medical Group","U of M IPA",
+"Henry Ford Health IPA","Henry Ford Medical Group","Henry Ford Physician Network",
+"Beaumont Health IPA","Beaumont Medical Group","William Beaumont IPA",
+"Spectrum Health Medical Group IPA","Spectrum Health IPA","Corewell Health IPA",
+"Trinity Health Michigan IPA","Mercy Health Michigan IPA",
+"McLaren Health Plan IPA","McLaren Medical Group","McLaren Physician Partners",
+"Sparrow Medical Group IPA","Sparrow Physician Partners",
+"Cleveland Clinic IPA","Cleveland Clinic Medical Group","CCF IPA",
+"University Hospitals IPA","UH Physician Group","UH ACO",
+"MetroHealth Medical Group IPA","MetroHealth IPA",
+"OhioHealth Physician Group IPA","OhioHealth IPA",
+"ProMedica Physicians IPA","ProMedica Medical Group",
+"Mercy Health Ohio IPA","Bon Secours Mercy Health IPA",
+"Aultman Medical Group IPA","Summa Physicians IPA",
+"Premier Health Physicians IPA","Miami Valley Hospital IPA",
+// ── SOUTHEAST IPAs ──
+"Piedmont Physicians Group IPA","Piedmont Healthcare IPA","Piedmont Medical Center IPA",
+"Wellstar Medical Group IPA","Wellstar Health System IPA",
+"Emory Medical Group IPA","Emory Healthcare IPA","Emory Physician Partners",
+"Grady Health System IPA","Grady Physicians Group",
+"Northside Hospital Physician Partners IPA","Northside IPA GA",
+"Navicent Health IPA","Navicent Medical Group",
+"Novant Health Medical Group IPA","Novant IPA","Novant Physician Network",
+"WakeMed Physicians IPA","WakeMed Health IPA",
+"Duke University Health System IPA","Duke Medical Group","Duke Physician Partners",
+"UNC Health Physicians IPA","UNC Medical Group",
+"Carolinas HealthCare IPA","Atrium Health IPA","Atrium Health Medical Group",
+"Cone Health IPA","Cone Health Physician Partners",
+"Vidant Health IPA","ECU Physicians IPA","ECU Health IPA",
+"Caromont Health IPA","Gaston Memorial IPA","AnMed Health IPA SC",
+"MUSC Health IPA","MUSC Physicians IPA","Medical University SC IPA",
+"Prisma Health IPA","Palmetto Health IPA","Greenville Health IPA",
+"Roper St. Francis IPA","Bon Secours St. Francis IPA SC",
+"UAB Medicine IPA","UAB Physicians IPA","University of Alabama IPA",
+"Huntsville Hospital IPA","DCH Regional IPA","Regional Medical IPA AL",
+"Baptist Health System IPA AL","Providence Hospital IPA AL",
+"UTMB Health IPA","University of Mississippi Medical Center IPA","UMMC IPA",
+"Tulane Medical Group IPA","Tulane Health System IPA",
+"LSU Health IPA","LSU Medical Group","Ochsner Medical Group IPA","Ochsner Health IPA",
+"Franciscan Missionaries IPA LA","Our Lady of the Lake IPA",
+// ── SOUTHWEST IPAs ──
+"Banner Health Network IPA","Banner Medical Group","Banner Physician Network",
+"Dignity Health Medical Group AZ","Mercy Care Plan IPA","IASIS Healthcare IPA AZ",
+"HonorHealth Medical Group IPA","HonorHealth Physician Network",
+"Mayo Clinic Arizona IPA","Valleywise Health IPA","Valleywise Medical Group",
+"Phoenix Children's Physician Group IPA","Phoenix Children's IPA",
+"Southwest Medical Associates IPA","Southwest IPA NV","Intermountain IPA NV",
+"Renown Medical Group IPA","Renown Health IPA NV",
+"University Medical Center NV IPA","UMC Physicians Group",
+"Presbyterian Medical Services IPA NM","UNMH Physicians IPA","University of New Mexico IPA",
+"Presbyterian Healthcare Services IPA","New Mexico IPA","CHRISTUS St. Vincent IPA",
+"Presbyterian Medical Group NM","Lovelace Medical Group IPA","Lovelace Health System IPA",
+"Mountain View Medical Group IPA","Colorado IPA","UCHealth IPA",
+"UCHealth Physician Group","SCL Health Medical Group IPA","Centura Health Physician Group IPA",
+"Denver Health Medical Group IPA","Denver Health IPA",
+"HealthONE Physician Partners IPA","Swedish Medical Group IPA CO",
+"Banner Health Network CO","SCL Health IPA","Centura IPA",
+// ── NORTHWEST IPAs ──
+"MultiCare Medical Group IPA","MultiCare Connected Care IPA","MultiCare Health System IPA",
+"Providence Medical Group WA","Providence Health IPA WA","Swedish Medical Group IPA WA",
+"Virginia Mason Medical Group IPA","VMC IPA","Virginia Mason Franciscan Health IPA",
+"UW Medicine IPA","University of Washington Medical Group","UW Physicians IPA",
+"PeaceHealth Medical Group IPA","PeaceHealth IPA",
+"EvergreenHealth Medical Group IPA","EvergreenHealth IPA",
+"Legacy Medical Group IPA","Legacy Health IPA OR","Oregon Health and Science IPA","OHSU IPA",
+"PeaceHealth OR IPA","Providence Medical Group OR","Willamette Valley Physicians IPA",
+"Physicians Medical Group of San Jose","Santa Clara County IPA",
+"Adventist Health IPA","Adventist Medical Group CA",
+// ── NORTHEAST ACOs / MEDICAL GROUPS ──
+"Partners HealthCare IPA","Mass General Brigham IPA","MGH Physicians IPA","BWH Physicians IPA",
+"Beth Israel Deaconess Medical Center IPA","BIDMC IPA","Beth Israel Lahey Health IPA",
+"Lahey Hospital IPA","Lahey Medical Group","New England Baptist IPA",
+"Boston Medical Center IPA","BMC HealthNet IPA","Boston Children's IPA",
+"Tufts Medical Center IPA","Floating Hospital IPA",
+"Yale Medical Group IPA","Yale New Haven Health IPA","YNHH IPA",
+"Hartford Hospital IPA","Hartford HealthCare Medical Group IPA","HHC IPA",
+"Griffin Health IPA","Middlesex Hospital IPA","Lawrence and Memorial IPA",
+"Maine Medical Center IPA","Maine Health IPA","Eastern Maine Healthcare IPA",
+"Dartmouth-Hitchcock IPA","Dartmouth Health IPA","NH Dartmouth IPA",
+"Vermont Medical Group IPA","University of Vermont IPA","UVM Health Network IPA",
+"Rhode Island Hospital IPA","Lifespan Physician Group","Care New England IPA",
+// ── ACOs (ACCOUNTABLE CARE ORGANIZATIONS) ──
+"Aledade ACO","Privia Health ACO","Optum ACO","United ACO","Aetna ACO",
+"Cigna Collaborative ACO","Humana ACO","ChenMed ACO","Oak Street Health ACO",
+"One Medical Group","Iora Health ACO","VillageMD ACO",
+"Collaborative Health Systems ACO","Evolent Health ACO",
+"Medicare Shared Savings ACO","Pioneer ACO","Next Generation ACO",
+"REACH ACO","DC Model ACO","Kidney Care ACO",
+"Caravan Health ACO","Signify Health ACO","Landmark Health ACO",
+"Southwestern Health Resources ACO","SWHR ACO","UT Southwestern ACO",
+"Dartmouth-Hitchcock ACO","Dignity Health ACO","Providence ACO",
+"Geisinger ACO","Marshfield Clinic ACO","Marshfield Clinic Health System IPA",
+"AMITA Health ACO IL","Ascension ACO","CommonSpirit ACO","Trinity Health ACO",
+// ── PHOs (PHYSICIAN HOSPITAL ORGANIZATIONS) ──
+"Cleveland Clinic PHO","University Hospitals PHO","OhioHealth PHO",
+"Henry Ford PHO","Beaumont PHO","Spectrum PHO",
+"Yale PHO","Hartford PHO","Dartmouth PHO",
+"Indiana University Health PHO","Eskenazi PHO",
+"Houston PHO","Memorial Hermann PHO","St. Luke's PHO TX",
+"Scripps PHO","Sharp PHO","UCSD PHO","UC San Diego Health PHO",
+"Stanford Health Care PHO","Stanford Medical Group","Stanford IPA",
+"UCSF Health PHO","UCSF Medical Group","UCSF IPA",
+"UCLA Health IPA","UCLA Medical Group","Olive View IPA","LAC+USC IPA",
+"Cedars-Sinai IPA","Cedars PHO",
+// ── DENTAL / VISION / SPECIALTY ──
+"Delta Dental","Guardian Dental","MetLife Dental","Cigna Dental","Aetna Dental","United Concordia","Sun Life Dental","Principal Dental","Humana Dental","Ameritas Dental","Renaissance Dental","GEHA Dental","DentaQuest","Liberty Dental","Carestream Dental","Dominion Dental","Physicians Mutual Dental","MCNA Dental",
+"VSP Vision","EyeMed Vision Care","Superior Vision","Davis Vision","Spectera","Versant Health","Avesis","NVA (National Vision Administrators)","FEP Blue Vision","MESVision",
+// ── BEHAVIORAL HEALTH ──
+"Beacon Health Options","Magellan Health Services","Magellan Complete Care","New Directions Behavioral Health","Optum Behavioral Health","United Behavioral Health Optum","MHNet Behavioral Health","ValueOptions","Cenpatico","Evernorth Behavioral Health","Spring Health","Lyra Health","ComPsych","Concern Health EAP","UNUM Behavioral Health","Wellbeing 360",
+// ── WORKERS COMP / AUTO ──
+"Coventry Workers Comp","Sedgwick Claims","Gallagher Bassett","Liberty Mutual Workers Comp","Travelers Insurance Workers Comp","Zurich Workers Comp","Hartford Financial Workers Comp","CNA Insurance Workers Comp","Chubb Workers Comp","AIG Workers Comp","Employers Holdings Workers Comp","ICW Group Workers Comp","EMPLOYERS Workers Comp",
+// ── SUPPLEMENTAL / MEDIGAP ──
+"AARP Medigap UnitedHealthcare","Mutual of Omaha Medigap","Globe Life Medigap","Colonial Penn Medigap","Blue Cross Medigap","Humana Medigap","Cigna Medigap","Aetna Medigap","State Farm Medigap","Medico Insurance Medigap","Physicians Mutual Medigap",
+// ── MISC REGIONAL ──
+"AllWays Health Partners","Aultcare","Avera Health Plans","Arizona Complete Health","AHCCCS","Beacon Health Options","BMC HealthNet","Brand New Day","Capital BlueCross","CDPHP","CareOregon","CGS Administrators","CommunityCare of Oklahoma","Community First Health Plans","Community Health Choice","ConnectiCare","Cook Childrens Health Plan","Crystal Run Health Plan","Dakota Care","Dean Health Plan","Denver Health Medical Plan","EmblemHealth","Empire BlueCross BlueShield","EyeMed Vision Care","Fallon Health","Federal Employee Program FEP","Fidelis Care","First Health Network","FirstCare Health Plans","Florida Blue","Gateway Health","GlobalHealth","Green Mountain Care","HAP Health Alliance Plan","Harvard Pilgrim Healthcare","Health Alliance Medical Plans","Health Net","Health Net Federal Services","Health Partners Plans PA","HealthFirst","HealthPartners","Independent Health","Innovation Health","Kaiser Permanente","Kaiser Permanente Medicare","KanCare","Kern Health Systems","LA Care Health Plan","LifeWise Health Plan","Louisiana Healthcare Connections","MagnaCare","Maryland Physicians Care","Medica","MedStar Family Choice","MercyCare Health Plans","Meridian Health Plan","MetroPlus Health Plan","Moda Health","Neighborhood Health Plan","New Jersey FamilyCare","OHP Oregon Medicaid","Oklahoma Complete Health","Optima Health Plan","Optum Health","Oscar Health","PA Health and Wellness","Pacific Source Health Plans","PEHP Utah","PHCS Network","Physicians Health Plan PHP","Piedmont Community Health Plan","Point32Health","PreferredOne","Presbyterian Centennial Care","Presbyterian Health Plan NM","Priority Health","Priority Health Medicare","Priority Partners MD","Providence Health Plan","QualChoice Health Insurance","QualCare","Quartz Health Plan","Sanford Health Plan","SCAN Health Plan","Security Health Plan of Wisconsin","SelectHealth UT","Senior Whole Health","SilverSummit Healthplan","SoonerCare","Superior HealthPlan","TennCare","True Health New Mexico","Tufts Health Plan","Tufts Medicare Preferred","UCare","UniCare","UPMC Health Plan","Virginia Premier Health Plan","VSP Vision","WellSense Health Plan","WPS Health Insurance"
+].sort();
+
+var CATS = [
+  {id:"auth",icon:"🔐",label:"Prior Auth",color:"#00e5ff",gbg:"rgba(0,229,255,0.08)",gbr:"rgba(0,229,255,0.22)",desc:"Auth requirements & submission strategy"},
+  {id:"denial",icon:"🚫",label:"Denial Mgmt",color:"#ff3d5e",gbg:"rgba(255,61,94,0.08)",gbr:"rgba(255,61,94,0.22)",desc:"Validate denial against CMS/LCD/NCD/NCCI"},
+  {id:"cred",icon:"📋",label:"Credentialing",color:"#00e5a0",gbg:"rgba(0,229,160,0.08)",gbr:"rgba(0,229,160,0.22)",desc:"Enrollment, CAQH & credentialing"},
+  {id:"billing",icon:"💳",label:"Billing",color:"#ffb800",gbg:"rgba(255,184,0,0.08)",gbr:"rgba(255,184,0,0.22)",desc:"EDI, timely filing & claim rules"},
+  {id:"contact",icon:"📞",label:"Unable to Reach",color:"#a78bfa",gbg:"rgba(167,139,250,0.08)",gbr:"rgba(167,139,250,0.22)",desc:"Alternative contacts & escalation paths"},
+  {id:"general",icon:"🔎",label:"General Info",color:"#38bdf8",gbg:"rgba(56,189,248,0.08)",gbr:"rgba(56,189,248,0.22)",desc:"Payer overview & policy snapshot"}
+];
+
+var SUGS = {
+  auth:["What docs are required?","Peer-to-peer process?","Retro auth steps?","Auth portal URL?","Step therapy rules?"],
+  denial:["Is this a valid denial?","Write appeal letter","External review process?","Timely filing deadline?","Overturn strategy?"],
+  cred:["CAQH update steps?","Approval timeline?","Re-cred cycle?","Enrollment contacts?"],
+  billing:["Payer EDI ID?","Timely filing limit?","Secondary billing?","Claim status portal?"],
+  contact:["Escalation path?","State commissioner?","Portal URL?","Best time to call?"],
+  general:["Recent policy changes?","Network status?","Fee schedule?","EDI enrollment?"]
+};
+
+var SVC=["Inpatient Admission","Outpatient Surgery","Office / Clinic Visit","DME / Equipment","Home Health","Skilled Nursing (SNF)","Physical Therapy","Occupational Therapy","Speech Therapy","Behavioral Health","Radiology / Imaging","Lab / Pathology","Infusion / Injections","Specialist Consult","Chiropractic","Ambulance","Other"];
+var POS=["11 - Office","21 - Inpatient Hospital","22 - Outpatient Hospital","23 - Emergency Room","24 - ASC","31 - SNF","32 - Nursing Facility","51 - Inpatient Psychiatric","12 - Home"];
+var PLANS=["Commercial / PPO","Commercial / HMO","Medicare Advantage","Medicaid Managed Care","Marketplace / ACA","Self-Funded / ASO","Federal Employee (FEP)","Unknown"];
+var URGS=["Standard (routine)","Expedited (urgent)","Concurrent (admitted)","Retrospective (retro)"];
+var AUTH_ST=["Yes - Auth on file","No - Auth not obtained","Auth not required","Auth pending","Retro auth requested"];
+var APPEALS=["No appeals yet","Level 1 - pending","Level 1 denied - need Level 2","Level 2 - pending","Level 2 denied - escalation needed","External review requested","P2P done - still denied"];
+
+// ═══════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════
+var S = {
+  step:"search", payer:"", cat:null,
+  msgs:[], conv:[], loading:false,
+  acR:[], acI:-1,
+  authCpts:[], denCpts:[], denCodes:[]
+};
+
+function now(){return new Date().toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});}
+function esc(t){return String(t||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+
+// ═══════════════════════════════════════════════════
+// RENDER
+// ═══════════════════════════════════════════════════
+function render(){renderBC();renderSidebar();renderMain();}
+
+function renderBC(){
+  var bc=document.getElementById("breadcrumb");
+  var h="";
+  if(S.payer){
+    h+='<div class="bc-payer"><div class="bc-av">'+esc(S.payer.substring(0,2).toUpperCase())+'</div><span class="bc-name">'+esc(S.payer)+'</span></div>';
+    if(S.cat){
+      h+='<span class="bc-sep">›</span>';
+      h+='<div class="bc-cat" style="background:'+S.cat.gbg+';border-color:'+S.cat.gbr+';color:'+S.cat.color+'">'+S.cat.icon+' '+esc(S.cat.label)+'</div>';
+    }
+  }
+  bc.innerHTML=h;
+}
+
+function renderSidebar(){
+  var sb=document.getElementById("sidebar");
+  var steps=[
+    {key:"search",num:"01",label:"Select Payer",done:!!S.payer,active:S.step==="search"},
+    {key:"category",num:"02",label:"Pick Category",done:!!S.cat,active:S.step==="category"},
+    {key:"chat",num:"03",label:"Get Insights",done:false,active:S.step==="chat"}
+  ];
+  var h='<div class="sb-title">// WORKFLOW</div>';
+  for(var i=0;i<steps.length;i++){
+    var s=steps[i];
+    var nc=s.active?"sn-active":s.done?"sn-done":"sn-idle";
+    var lc=s.active?"sl-active":s.done?"sl-done":"sl-idle";
+    var clk=(s.key==="search")||(s.key==="category"&&S.payer);
+    var oc=s.key==="search"?"goSearch()":s.key==="category"&&S.payer?"goCategory()":"";
+    h+='<div class="step-row'+(clk?" clickable":"")+(s.active?" active":"")+'"'+(oc?' onclick="'+oc+'"':"")+' style="cursor:'+(clk?"pointer":"default")+'">';
+    h+='<div class="step-num '+nc+'">'+(s.done&&!s.active?"✓":s.num)+'</div>';
+    h+='<div><div class="'+lc+'">'+s.label+'</div>'+(s.active?'<div class="step-curr">← current</div>':"")+'</div></div>';
+    if(i<2) h+='<div class="step-conn"></div>';
+  }
+  if(S.payer){
+    h+='<div class="sb-div"></div>';
+    h+='<div class="payer-card"><div class="payer-card-line"></div>';
+    h+='<div class="payer-card-lbl">// PAYER</div>';
+    h+='<div class="payer-row"><div class="payer-av">'+esc(S.payer.substring(0,2).toUpperCase())+'</div>';
+    h+='<div class="payer-name-sb">'+esc(S.payer)+'</div></div>';
+    h+='<button class="change-btn" onclick="goSearch()">↩ CHANGE PAYER</button></div>';
+  }
+  if(S.step==="chat"&&S.cat){
+    h+='<div class="sb-div"></div><div class="sb-title">// CATEGORIES</div>';
+    for(var j=0;j<CATS.length;j++){
+      var c=CATS[j];
+      var ia=S.cat&&S.cat.id===c.id;
+      h+='<button class="cat-sw-btn" data-catid="'+c.id+'" onclick="switchCat(this.getAttribute(\'data-catid\'))" style="background:'+(ia?c.gbg:"transparent")+';border-color:'+(ia?c.gbr:"transparent")+'">';
+      h+='<span style="font-size:13px;flex-shrink:0">'+c.icon+'</span>';
+      h+='<span style="font-size:12px;flex:1;color:'+(ia?c.color:"var(--tx3)")+';font-weight:'+(ia?"600":"400")+'">'+c.label+'</span>';
+      if(ia) h+='<div class="cat-sw-dot" style="background:'+c.color+';box-shadow:0 0 8px '+c.color+'"></div>';
+      h+='</button>';
+    }
+  }
+  h+='<div style="flex:1"></div><div class="sb-footer">600+ PAYERS // AI-POWERED</div>';
+  sb.innerHTML=h;
+}
+
+function renderMain(){
+  var m=document.getElementById("main");
+  if(S.step==="search"){renderSearch(m);return;}
+  if(S.step==="category"){renderCategory(m);return;}
+  if(S.step==="chat"){renderChat(m);}
+}
+
+// ── STEP 1: SEARCH ──
+function renderSearch(m){
+  var pops=["UnitedHealthcare","Aetna","Cigna","Humana","Medicare","Medicaid","Molina Healthcare","Blue Cross Blue Shield","Tricare","Anthem Blue Cross BlueShield"];
+  var pills="";
+  for(var i=0;i<pops.length;i++){
+    pills+='<button class="quick-pill" data-payer="'+esc(pops[i])+'" onclick="pickPayerBtn(this)">'+esc(pops[i])+'</button>';
+  }
+  m.innerHTML='<div class="panel"><div style="width:100%;max-width:520px;text-align:center;" class="fadeup">'+
+    '<div style="margin-bottom:28px;">'+
+    '<div class="step-badge"><div class="badge-dot"></div><span class="badge-text">STEP 01 / 03</span></div>'+
+    '<div class="search-title">Find Your <span class="hl">Payer</span></div>'+
+    '<div class="search-sub">Search 1,000+ payers — commercial, Medicare, Medicaid, IPAs, ACOs, PHOs, medical groups &amp; more.<br><small style="color:rgba(0,229,255,0.3);font-size:12px">Not in list? Type any payer name and press Enter to proceed.</small></div></div>'+
+    '<div class="search-wrap">'+
+    '<div class="s-icon">⌕</div>'+
+    '<input id="srchIn" class="search-input" placeholder="Type payer name — UHC, Aetna, Medicare..." autocomplete="off">'+
+    '<div id="acList" class="ac-list"></div></div>'+
+    '<div class="quick-title">// POPULAR PAYERS</div>'+
+    '<div class="quick-wrap">'+pills+'</div>'+
+    '</div></div>';
+  var inp=document.getElementById("srchIn");
+  if(inp){
+    inp.addEventListener("input",function(){onSI(this.value);});
+    inp.addEventListener("keydown",onSK);
+    inp.focus();
+    if(S.payer) inp.value=S.payer;
+  }
+  document.addEventListener("click",function outsideClick(e){
+    if(!e.target.closest(".search-wrap")){
+      var ac=document.getElementById("acList");
+      if(ac) ac.style.display="none";
+    }
+    document.removeEventListener("click",outsideClick);
+  });
+}
+
+function onSI(v){
+  S.acR=[];S.acI=-1;
+  if(!v.trim()){var el=document.getElementById("acList");if(el)el.style.display="none";return;}
+  S.acR=PAYERS.filter(function(p){return p.toLowerCase().indexOf(v.toLowerCase())>=0;}).slice(0,12);
+  drawAC(v);
+}
+
+function drawAC(q){
+  var el=document.getElementById("acList");
+  if(!el)return;
+  var h="";
+  if(S.acR.length){
+    for(var i=0;i<S.acR.length;i++){
+      var p=S.acR[i];
+      var lq=q.toLowerCase();
+      var idx=p.toLowerCase().indexOf(lq);
+      var label=idx>=0?(esc(p.slice(0,idx))+"<strong>"+esc(p.slice(idx,idx+q.length))+"</strong>"+esc(p.slice(idx+q.length))):esc(p);
+      h+='<div class="ac-item'+(i===S.acI?" ac-hl":"")+'" data-payer="'+esc(p)+'" onmousedown="pickPayerBtn(this)">🏥 '+label+'</div>';
+    }
+    // Always offer free-text option at bottom
+    h+='<div class="ac-item" data-payer="'+esc(q)+'" onmousedown="pickPayerBtn(this)" style="border-top:1px solid rgba(0,229,255,0.1);color:rgba(0,229,255,0.5);font-style:italic;font-size:12px;">✎ Use &quot;'+esc(q)+'&quot; as payer name</div>';
+  } else {
+    // No match — offer to use typed name directly
+    h+='<div class="ac-item" data-payer="'+esc(q)+'" onmousedown="pickPayerBtn(this)">✎ Use &quot;'+esc(q)+'&quot; — not found in list, click to proceed anyway</div>';
+  }
+  el.style.display="block";
+  el.innerHTML=h;
+}
+
+function onSK(e){
+  if(e.key==="ArrowDown"){e.preventDefault();S.acI=Math.min(S.acI+1,S.acR.length-1);drawAC(e.target.value);}
+  else if(e.key==="ArrowUp"){e.preventDefault();S.acI=Math.max(S.acI-1,0);drawAC(e.target.value);}
+  else if(e.key==="Enter"){
+    e.preventDefault();
+    if(S.acI>=0&&S.acR[S.acI]){pickPayer(S.acR[S.acI]);}
+    else if(S.acR.length===1){pickPayer(S.acR[0]);}
+    else if(e.target.value.trim().length>=2){pickPayer(e.target.value.trim());}
+  }
+  else if(e.key==="Escape"){var ac=document.getElementById("acList");if(ac)ac.style.display="none";}
+}
+
+function pickPayerBtn(el){pickPayer(el.getAttribute("data-payer"));}
+function pickPayer(n){S.payer=n;S.cat=null;S.msgs=[];S.conv=[];resetTags();S.step="category";render();}
+function goSearch(){S.payer="";S.cat=null;S.msgs=[];S.conv=[];resetTags();S.step="search";render();}
+function goCategory(){S.cat=null;S.msgs=[];S.conv=[];resetTags();S.step="category";render();}
+function resetTags(){S.authCpts=[];S.denCpts=[];S.denCodes=[];}
+
+// ── STEP 2: CATEGORY ──
+function renderCategory(m){
+  var cards="";
+  for(var i=0;i<CATS.length;i++){
+    var c=CATS[i];
+    cards+='<div class="cat-card" style="border:1px solid '+c.gbr+'" data-catid="'+c.id+'" onclick="pickCatBtn(this)"'+
+      ' onmouseover="this.style.transform=\'translateY(-4px)\';this.style.borderColor=\''+c.color+'88\';this.style.boxShadow=\'0 12px 36px '+c.gbg+'\'"'+
+      ' onmouseout="this.style.transform=\'\';this.style.borderColor=\''+c.gbr+'\';this.style.boxShadow=\'none\'">';
+    cards+='<div class="cat-top-line" style="background:linear-gradient(90deg,transparent,'+c.color+'55,transparent)"></div>';
+    cards+='<div class="cat-icon-wrap" style="background:'+c.gbg+';border-color:'+c.gbr+';box-shadow:0 0 16px '+c.gbg+'">'+c.icon+'</div>';
+    cards+='<div class="cat-dot" style="background:'+c.color+';box-shadow:0 0 10px '+c.color+';opacity:.8"></div>';
+    cards+='<div class="cat-label">'+c.label+'</div>';
+    cards+='<div class="cat-desc">'+c.desc+'</div></div>';
+  }
+  m.innerHTML='<div class="panel"><div style="width:100%;max-width:700px;" class="fadeup">'+
+    '<div style="text-align:center;margin-bottom:24px;">'+
+    '<div class="step-badge"><div class="badge-dot"></div><span class="badge-text">STEP 02 / 03</span></div>'+
+    '<div class="cat-title">What do you need?</div>'+
+    '<div class="cat-sub">Select category for <b>'+esc(S.payer)+'</b></div></div>'+
+    '<div class="cat-grid">'+cards+'</div></div></div>';
+}
+
+function pickCatBtn(el){pickCat(el.getAttribute("data-catid"));}
+
+function pickCat(id){
+  var c=null;
+  for(var i=0;i<CATS.length;i++){if(CATS[i].id===id){c=CATS[i];break;}}
+  if(!c)return;
+  S.cat=c;S.msgs=[];S.conv=[];resetTags();S.step="chat";
+  renderMain();renderBC();renderSidebar();
+  if(id==="auth"){buildAuthForm();return;}
+  if(id==="denial"){buildDenialForm();return;}
+  var map={
+    cred:"Detailed credentialing and provider enrollment guidance for "+S.payer+": full enrollment process, CAQH steps and timeline, re-credentialing cycle, provider relations contacts, portal info, NPI/taxonomy requirements, common pitfalls.",
+    billing:"Complete billing guidance for "+S.payer+": EDI/payer ID, timely filing limits, claim submission methods, secondary billing rules, modifier rules, common errors and fixes, claim status portal, ERA setup.",
+    contact:"Associate CANNOT REACH "+S.payer+". Provide ALL alternatives: main provider line with best call times, auth line, claims line, provider portal URL, fax numbers, provider relations email, escalation path, state insurance commissioner contact, and 3 tips to get through faster.",
+    general:"Comprehensive payer intelligence brief on "+S.payer+": payer type and ownership, all plan types offered, states of operation, network types, key provider contacts and hours, portal URL, EDI/payer ID, claims mailing address, notable coverage policies, recent changes, known quirks."
+  };
+  appendUserMsg(c.label+" inquiry - "+S.payer);
+  callAI(map[id],[{role:"user",content:map[id]}]);
+}
+
+function switchCat(id){if(S.cat&&S.cat.id===id)return;pickCat(id);}
+
+// ── STEP 3: CHAT ──
+function renderChat(m){
+  m.innerHTML='<div class="chat-scroll" id="chatScroll"><div class="chat-inner" id="chatInner"></div></div>'+
+    '<div class="input-bar"><div class="input-inner">'+
+    '<div class="input-wrap">'+
+    '<textarea id="fuIn" class="fu-input" rows="1" placeholder="Ask a follow-up question... (Shift+Enter for new line)"></textarea>'+
+    '<button id="sendBtn" class="send-btn" onclick="sendFU()">➤</button>'+
+    '</div><div class="sug-row" id="sugRow"></div></div></div>';
+  var inp=document.getElementById("fuIn");
+  if(inp){
+    inp.addEventListener("keydown",function(e){if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();sendFU();}});
+    inp.addEventListener("input",function(){this.style.height="auto";this.style.height=Math.min(this.scrollHeight,120)+"px";});
+  }
+  renderSugs();
+}
+
+function renderSugs(){
+  var row=document.getElementById("sugRow");
+  if(!row||!S.cat)return;
+  var list=SUGS[S.cat.id]||[];
+  var h="";
+  for(var i=0;i<list.length;i++){
+    h+='<button class="sug-chip" data-sug="'+esc(list[i])+'" onclick="clickSug(this)">'+esc(list[i])+'</button>';
+  }
+  row.innerHTML=h;
+}
+
+function clickSug(el){
+  var inp=document.getElementById("fuIn");
+  if(inp){inp.value=el.getAttribute("data-sug");sendFU();}
+}
+
+// ── MESSAGE RENDERING (append-only — no full rebuild) ──
+function appendUserMsg(txt){
+  S.msgs.push({t:"u",txt:txt,time:now()});
+  var inner=document.getElementById("chatInner");
+  if(!inner)return;
+  var d=document.createElement("div");
+  d.className="msg-row user fadeup";
+  d.innerHTML='<div class="msg-av user-av">U</div><div style="flex:1;min-width:0"><div class="bubble user-bubble">'+esc(txt)+'</div><div class="msg-time right">'+S.msgs[S.msgs.length-1].time+'</div></div>';
+  inner.appendChild(d);
+  scrollChat();
+}
+
+function appendAIMsg(html){
+  var t=now();
+  S.msgs.push({t:"a",html:html,time:t});
+  var inner=document.getElementById("chatInner");
+  if(!inner)return;
+  var d=document.createElement("div");
+  d.className="msg-row fadeup";
+  d.innerHTML='<div class="msg-av ai-av">IQ</div><div style="flex:1;min-width:0"><div class="bubble ai-bubble"><div class="ai-body">'+html+'</div></div><div class="msg-time">'+t+'</div></div>';
+  inner.appendChild(d);
+  scrollChat();
+}
+
+function showTyping(){
+  var inner=document.getElementById("chatInner");
+  if(!inner||document.getElementById("typingRow"))return;
+  var d=document.createElement("div");
+  d.id="typingRow";d.className="typing-row fadeup";
+  d.innerHTML='<div class="msg-av ai-av">IQ</div><div class="typing-bubble"><span class="typing-label">ANALYZING</span><div class="dot1"></div><div class="dot2"></div><div class="dot3"></div></div>';
+  inner.appendChild(d);
+  scrollChat();
+}
+
+function hideTyping(){
+  var el=document.getElementById("typingRow");
+  if(el)el.parentNode.removeChild(el);
+}
+
+function scrollChat(){var el=document.getElementById("chatScroll");if(el)el.scrollTop=el.scrollHeight;}
+
+// ── AUTH FORM ──
+function buildAuthForm(){
+  var inner=document.getElementById("chatInner");
+  if(!inner)return;
+  var sopts="";for(var i=0;i<SVC.length;i++)sopts+='<option value="'+esc(SVC[i])+'">'+esc(SVC[i])+'</option>';
+  var popts="";for(var i=0;i<POS.length;i++)popts+='<option value="'+esc(POS[i])+'">'+esc(POS[i])+'</option>';
+  var plopts="";for(var i=0;i<PLANS.length;i++)plopts+='<option value="'+esc(PLANS[i])+'">'+esc(PLANS[i])+'</option>';
+  var uopts="";for(var i=0;i<URGS.length;i++)uopts+='<option value="'+esc(URGS[i])+'">'+esc(URGS[i])+'</option>';
+  var d=document.createElement("div");
+  d.className="form-card fadeup";
+  d.id="authFormCard";
+  d.style.border="1px solid rgba(0,229,255,0.18)";
+  d.innerHTML=
+    '<div class="form-top-line" style="background:linear-gradient(90deg,transparent,rgba(0,229,255,0.4),transparent)"></div>'+
+    '<div class="form-header" style="background:linear-gradient(135deg,rgba(0,229,255,0.07),rgba(0,80,160,0.04));border-color:rgba(0,229,255,0.1);">'+
+    '<div class="form-hicon" style="background:rgba(0,229,255,0.12);border-color:rgba(0,229,255,0.4);">🔐</div>'+
+    '<div><div class="form-htitle">Prior Authorization</div><div class="form-hsub" style="color:rgba(0,229,255,0.45);">VALIDATING AGAINST '+esc(S.payer).toUpperCase()+'</div></div>'+
+    '<div class="form-hbadge" style="background:rgba(0,229,255,0.05);border-color:rgba(0,229,255,0.15);">'+
+    '<div class="form-hdot" style="background:#00e5ff"></div><span class="form-hbadge-text" style="color:rgba(0,229,255,0.6)">ACTIVE</span></div></div>'+
+    '<div class="form-body">'+
+    '<div class="field"><div class="field-label-row"><span class="field-lbl" style="color:rgba(0,229,255,0.55)">CPT / Procedure Codes</span><span class="badge-req">REQ</span></div>'+
+    '<div class="add-row"><input id="aCptIn" class="nx-inp" placeholder="e.g. 27447, 99213, J0129 — Enter or +ADD" style="flex:1">'+
+    '<button class="add-btn" style="color:#00e5ff;border-color:rgba(0,229,255,0.35);background:rgba(0,229,255,0.08)" onclick="addACpt()">+ADD</button></div>'+
+    '<div class="tag-wrap" id="aCptTags"></div></div>'+
+    '<div class="g2">'+
+    '<div class="field"><div class="field-label-row"><span class="field-lbl" style="color:rgba(0,229,255,0.55)">Service Type</span><span class="badge-opt">OPT</span></div><select id="aSvc" class="nx-sel"><option value="">Select...</option>'+sopts+'</select></div>'+
+    '<div class="field"><div class="field-label-row"><span class="field-lbl" style="color:rgba(0,229,255,0.55)">ICD-10 Diagnosis</span><span class="badge-opt">OPT</span></div><input id="aDx" class="nx-inp" placeholder="e.g. M17.11, F32.1"></div></div>'+
+    '<div class="g3">'+
+    '<div class="field"><div class="field-label-row"><span class="field-lbl" style="color:rgba(0,229,255,0.55)">Place of Service</span><span class="badge-opt">OPT</span></div><select id="aPos" class="nx-sel"><option value="">Select...</option>'+popts+'</select></div>'+
+    '<div class="field"><div class="field-label-row"><span class="field-lbl" style="color:rgba(0,229,255,0.55)">Plan Type</span><span class="badge-opt">OPT</span></div><select id="aPlan" class="nx-sel"><option value="">Select...</option>'+plopts+'</select></div>'+
+    '<div class="field"><div class="field-label-row"><span class="field-lbl" style="color:rgba(0,229,255,0.55)">Urgency</span><span class="badge-opt">OPT</span></div><select id="aUrg" class="nx-sel"><option value="">Select...</option>'+uopts+'</select></div></div>'+
+    '<div class="field"><div class="field-label-row"><span class="field-lbl" style="color:rgba(0,229,255,0.55)">Clinical Notes</span><span class="badge-opt">OPT</span></div><textarea id="aNotes" class="nx-ta" rows="3" placeholder="Patient condition, reason for service, prior treatments, clinical findings..."></textarea></div>'+
+    '<div class="field"><div class="field-label-row"><span class="field-lbl" style="color:rgba(0,229,255,0.55)">Auth History</span><span class="badge-opt">OPT</span></div><textarea id="aHist" class="nx-ta" rows="2" placeholder="Previous attempts, peer-to-peer history, reference numbers..."></textarea></div>'+
+    '<div class="form-div"></div>'+
+    '<button class="form-sub" style="background:rgba(0,229,255,0.08);border-color:rgba(0,229,255,0.35);color:#00e5ff" onclick="submitAuth()"'+
+    ' onmouseover="this.style.background=\'rgba(0,229,255,0.18)\';this.style.boxShadow=\'0 0 24px rgba(0,229,255,0.2)\'"'+
+    ' onmouseout="this.style.background=\'rgba(0,229,255,0.08)\';this.style.boxShadow=\'none\'">'+
+    '⚡ Analyze '+esc(S.payer)+' Auth Policy</button></div>';
+  // add missing CSS class alias
+  d.querySelector(".form-sub").className="form-sub";
+  inner.appendChild(d);
+  var ci=document.getElementById("aCptIn");
+  if(ci) ci.addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();addACpt();}});
+  renderACptTags();
+  scrollChat();
+}
+
+function addACpt(){var inp=document.getElementById("aCptIn");if(!inp||!inp.value.trim())return;inp.value.trim().toUpperCase().split(/[\s,;]+/).filter(Boolean).forEach(function(c){if(S.authCpts.indexOf(c)<0)S.authCpts.push(c);});inp.value="";renderACptTags();}
+function rmACpt(i){S.authCpts.splice(i,1);renderACptTags();}
+function renderACptTags(){var el=document.getElementById("aCptTags");if(!el)return;var h="";for(var i=0;i<S.authCpts.length;i++){h+='<span class="tag" style="background:rgba(0,229,255,0.08);border-color:rgba(0,229,255,0.3);color:#00e5ff"><span>'+esc(S.authCpts[i])+'</span><span class="tag-x" data-i="'+i+'" onclick="rmACpt(parseInt(this.getAttribute(\'data-i\')))">x</span></span>';}el.innerHTML=h;}
+
+function submitAuth(){
+  if(!S.authCpts.length){alert("Please add at least one CPT code.");return;}
+  var d={cpts:S.authCpts.join(", "),svc:gv("aSvc"),dx:gv("aDx"),pos:gv("aPos"),plan:gv("aPlan"),urg:gv("aUrg"),notes:gv("aNotes"),hist:gv("aHist")};
+  var fc=document.getElementById("authFormCard");
+  if(fc&&fc.parentNode)fc.parentNode.removeChild(fc);
+  resetTags();
+  var txt="Auth Request - "+S.payer+"\nCPT(s): "+d.cpts;
+  if(d.dx)txt+="\nDx: "+d.dx;if(d.svc)txt+="\nService: "+d.svc;if(d.plan)txt+="\nPlan: "+d.plan;if(d.urg)txt+="\nUrgency: "+d.urg;if(d.notes)txt+="\nClinical: "+d.notes;
+  appendUserMsg(txt);
+  var p="PRIOR AUTH ANALYSIS - "+S.payer+"\nCPT(s): "+d.cpts;
+  if(d.dx)p+="\nICD-10: "+d.dx;if(d.svc)p+="\nService: "+d.svc;if(d.pos)p+="\nPOS: "+d.pos;if(d.plan)p+="\nPlan: "+d.plan;if(d.urg)p+="\nUrgency: "+d.urg;if(d.notes)p+="\nClinical: "+d.notes;if(d.hist)p+="\nHistory: "+d.hist;
+  p+="\n\n1. POLICY CHECK - Auth required for CPT "+d.cpts+(d.dx?" with Dx "+d.dx:"")+" at "+S.payer+"? Cite specific policy. Note HMO/PPO/Medicare Advantage/Medicaid differences.\n2. CLINICAL CRITERIA - Exact medical necessity criteria "+S.payer+" uses to evaluate this request.\n3. SUBMISSION - Portal name+URL, phone, fax, specific forms required.\n4. TURNAROUND TIMES - Standard and expedited TAT.\n5. DOCUMENTATION CHECKLIST - Exact clinical docs to gather.\n6. IF DENIED - Peer-to-peer process at "+S.payer+": phone number, timeframe, physician arguments.\n7. PRO TIPS - 2 specific tactics that work for auth approvals at "+S.payer+".";
+  callAI(p,[{role:"user",content:p}]);
+}
+
+// ── DENIAL FORM ──
+function buildDenialForm(){
+  var inner=document.getElementById("chatInner");
+  if(!inner)return;
+  var dcopts="";var keys=Object.keys(DC);
+  for(var i=0;i<keys.length;i++){dcopts+='<option value="'+esc(keys[i])+'">'+esc(keys[i])+' - '+esc(DC[keys[i]])+'</option>';}
+  var plopts="";for(var i=0;i<PLANS.length;i++)plopts+='<option value="'+esc(PLANS[i])+'">'+esc(PLANS[i])+'</option>';
+  var aopts="";for(var i=0;i<AUTH_ST.length;i++)aopts+='<option value="'+esc(AUTH_ST[i])+'">'+esc(AUTH_ST[i])+'</option>';
+  var aplopts="";for(var i=0;i<APPEALS.length;i++)aplopts+='<option value="'+esc(APPEALS[i])+'">'+esc(APPEALS[i])+'</option>';
+  var d=document.createElement("div");
+  d.className="form-card fadeup";d.id="denFormCard";d.style.border="1px solid rgba(255,61,94,0.18)";
+  d.innerHTML=
+    '<div class="form-top-line" style="background:linear-gradient(90deg,transparent,rgba(255,61,94,0.4),transparent)"></div>'+
+    '<div class="form-header" style="background:linear-gradient(135deg,rgba(255,61,94,0.07),rgba(180,0,30,0.04));border-color:rgba(255,61,94,0.1);">'+
+    '<div class="form-hicon" style="background:rgba(255,61,94,0.12);border-color:rgba(255,61,94,0.4);">🚫</div>'+
+    '<div><div class="form-htitle">Denial Analysis</div><div class="form-hsub" style="color:rgba(255,61,94,0.5)">VALIDATING vs CMS/LCD/NCD/NCCI — '+esc(S.payer).toUpperCase()+'</div></div>'+
+    '<div class="form-hbadge" style="background:rgba(255,61,94,0.05);border-color:rgba(255,61,94,0.15);">'+
+    '<div class="form-hdot" style="background:#ff3d5e"></div><span class="form-hbadge-text" style="color:rgba(255,61,94,0.6)">DENIAL INTAKE</span></div></div>'+
+    '<div class="form-body">'+
+    '<div class="field"><div class="field-label-row"><span class="field-lbl" style="color:rgba(255,61,94,0.65)">Denied CPT Codes</span><span class="badge-req">REQ</span></div>'+
+    '<div class="add-row"><input id="dCptIn" class="nx-inp" style="flex:1;border-color:rgba(255,61,94,0.2)" placeholder="e.g. 27447, 99213 — Enter or +ADD">'+
+    '<button class="add-btn" style="color:#ff3d5e;border-color:rgba(255,61,94,0.35);background:rgba(255,61,94,0.08)" onclick="addDCpt()">+ADD</button></div>'+
+    '<div class="tag-wrap" id="dCptTags"></div></div>'+
+    '<div class="field"><div class="field-label-row"><span class="field-lbl" style="color:rgba(255,61,94,0.65)">Denial / Adjustment Codes</span><span class="badge-req">REQ</span></div>'+
+    '<div style="display:flex;gap:8px;margin-bottom:7px">'+
+    '<select id="dCodeSel" class="den-sel" style="flex:1"><option value="">Select CARC / RARC / CO / PR / N / M / B code...</option>'+dcopts+'</select>'+
+    '<button class="add-btn" style="color:#ff3d5e;border-color:rgba(255,61,94,0.35);background:rgba(255,61,94,0.08)" onclick="addDCode()">+ADD</button></div>'+
+    '<input id="dCodeManual" class="den-inp" placeholder="Or type custom code (e.g. N180, MA01, B7) and press Enter">'+
+    '<div class="tag-wrap" id="dCodeTags"></div></div>'+
+    '<div class="g3">'+
+    '<div class="field"><div class="field-label-row"><span class="field-lbl" style="color:rgba(255,61,94,0.65)">ICD-10</span><span class="badge-opt">OPT</span></div><input id="dDx" class="nx-inp" placeholder="e.g. M17.11"></div>'+
+    '<div class="field"><div class="field-label-row"><span class="field-lbl" style="color:rgba(255,61,94,0.65)">Date of Service</span><span class="badge-opt">OPT</span></div><input id="dDos" type="date" class="nx-inp" style="color-scheme:dark"></div>'+
+    '<div class="field"><div class="field-label-row"><span class="field-lbl" style="color:rgba(255,61,94,0.65)">Denial Date</span><span class="badge-opt">OPT</span></div><input id="dDd" type="date" class="nx-inp" style="color-scheme:dark"></div></div>'+
+    '<div class="g2">'+
+    '<div class="field"><div class="field-label-row"><span class="field-lbl" style="color:rgba(255,61,94,0.65)">Plan Type</span><span class="badge-opt">OPT</span></div><select id="dPlan" class="nx-sel"><option value="">Select...</option>'+plopts+'</select></div>'+
+    '<div class="field"><div class="field-label-row"><span class="field-lbl" style="color:rgba(255,61,94,0.65)">Auth Status</span><span class="badge-opt">OPT</span></div><select id="dAuth" class="nx-sel"><option value="">Select...</option>'+aopts+'</select></div></div>'+
+    '<div class="g2">'+
+    '<div class="field"><div class="field-label-row"><span class="field-lbl" style="color:rgba(255,61,94,0.65)">Denied Amount</span><span class="badge-opt">OPT</span></div><input id="dAmt" class="nx-inp" placeholder="e.g. $1,250.00"></div>'+
+    '<div class="field"><div class="field-label-row"><span class="field-lbl" style="color:rgba(255,61,94,0.65)">Appeal History</span><span class="badge-opt">OPT</span></div><select id="dApp" class="nx-sel"><option value="">Select level...</option>'+aplopts+'</select></div></div>'+
+    '<div class="field"><div class="field-label-row"><span class="field-lbl" style="color:rgba(255,61,94,0.65)">EOB / RA Stated Reason</span><span class="badge-opt">OPT</span></div><textarea id="dEob" class="nx-ta" rows="2" placeholder="Paste exact denial language from EOB or Remittance Advice..."></textarea></div>'+
+    '<div class="field"><div class="field-label-row"><span class="field-lbl" style="color:rgba(255,61,94,0.65)">Clinical Notes</span><span class="badge-opt">OPT</span></div><textarea id="dClin" class="nx-ta" rows="2" placeholder="Patient condition, medical necessity justification, supporting docs available..."></textarea></div>'+
+    '<div class="form-div" style="background:linear-gradient(90deg,transparent,rgba(255,61,94,0.1),transparent)"></div>'+
+    '<button class="form-sub" style="background:rgba(255,61,94,0.08);border-color:rgba(255,61,94,0.35);color:#ff3d5e" onclick="submitDenial()"'+
+    ' onmouseover="this.style.background=\'rgba(255,61,94,0.18)\';this.style.boxShadow=\'0 0 24px rgba(255,61,94,0.2)\'"'+
+    ' onmouseout="this.style.background=\'rgba(255,61,94,0.08)\';this.style.boxShadow=\'none\'">'+
+    '🔍 Validate Denial vs '+esc(S.payer)+' + CMS Guidelines</button></div>';
+  inner.appendChild(d);
+  var dc=document.getElementById("dCptIn");if(dc)dc.addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();addDCpt();}});
+  var dm=document.getElementById("dCodeManual");if(dm)dm.addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();addDCode();}});
+  renderDCptTags();renderDCodeTags();
+  scrollChat();
+}
+
+function addDCpt(){var inp=document.getElementById("dCptIn");if(!inp||!inp.value.trim())return;inp.value.trim().toUpperCase().split(/[\s,;]+/).filter(Boolean).forEach(function(c){if(S.denCpts.indexOf(c)<0)S.denCpts.push(c);});inp.value="";renderDCptTags();}
+function rmDCpt(i){S.denCpts.splice(i,1);renderDCptTags();}
+function renderDCptTags(){var el=document.getElementById("dCptTags");if(!el)return;var h="";for(var i=0;i<S.denCpts.length;i++){h+='<span class="tag" style="background:rgba(255,61,94,0.08);border-color:rgba(255,61,94,0.3);color:#ff6b82"><span>'+esc(S.denCpts[i])+'</span><span class="tag-x" data-i="'+i+'" onclick="rmDCpt(parseInt(this.getAttribute(\'data-i\')))">x</span></span>';}el.innerHTML=h;}
+
+function addDCode(){var s=document.getElementById("dCodeSel");var m=document.getElementById("dCodeManual");var v=(s&&s.value)||(m&&m.value.trim().toUpperCase())||"";if(!v)return;var lbl=DC[v]?v+" - "+DC[v]:v;if(S.denCodes.indexOf(lbl)<0)S.denCodes.push(lbl);if(s)s.value="";if(m)m.value="";renderDCodeTags();}
+function rmDCode(i){S.denCodes.splice(i,1);renderDCodeTags();}
+function renderDCodeTags(){var el=document.getElementById("dCodeTags");if(!el)return;var h="";for(var i=0;i<S.denCodes.length;i++){h+='<span class="tag" style="background:rgba(255,61,94,0.08);border-color:rgba(255,61,94,0.28);color:#ff6b82"><span>'+esc(S.denCodes[i])+'</span><span class="tag-x" data-i="'+i+'" onclick="rmDCode(parseInt(this.getAttribute(\'data-i\')))">x</span></span>';}el.innerHTML=h;}
+
+function submitDenial(){
+  if(!S.denCpts.length){alert("Please add at least one denied CPT code.");return;}
+  var eob=gv("dEob");
+  if(!S.denCodes.length&&!eob.trim()){alert("Please add denial codes or paste the EOB reason.");return;}
+  var d={cpts:S.denCpts.join(", "),codes:S.denCodes.join("; "),dx:gv("dDx"),dos:gv("dDos"),dd:gv("dDd"),plan:gv("dPlan"),auth:gv("dAuth"),amt:gv("dAmt"),app:gv("dApp"),eob:eob,clin:gv("dClin")};
+  var fc=document.getElementById("denFormCard");
+  if(fc&&fc.parentNode)fc.parentNode.removeChild(fc);
+  S.denCpts=[];S.denCodes=[];
+  var txt="Denial Analysis - "+S.payer+"\nDenied: "+d.cpts+"\nCodes: "+(d.codes||"See EOB");
+  if(d.dx)txt+="\nDx: "+d.dx;if(d.plan)txt+="\nPlan: "+d.plan;if(d.app)txt+="\nAppeal: "+d.app;if(d.eob)txt+="\nEOB: "+d.eob;if(d.amt)txt+="\nAmount: "+d.amt;
+  appendUserMsg(txt);
+
+  // COMPREHENSIVE DENIAL VALIDATION PROMPT
+  var p="DENIAL VALIDATION & ANALYSIS - "+S.payer+"\n";
+  p+="Denied CPT(s): "+d.cpts+"\n";
+  p+="Denial Code(s): "+(d.codes||"See EOB below")+"\n";
+  if(d.dx)p+="ICD-10: "+d.dx+"\n";
+  if(d.dos)p+="Date of Service: "+d.dos+"\n";
+  if(d.dd)p+="Denial Date: "+d.dd+"\n";
+  if(d.plan)p+="Plan Type: "+d.plan+"\n";
+  if(d.auth)p+="Auth Status: "+d.auth+"\n";
+  if(d.amt)p+="Denied Amount: "+d.amt+"\n";
+  if(d.app)p+="Appeal History: "+d.app+"\n";
+  if(d.eob)p+="EOB/RA Reason: "+d.eob+"\n";
+  if(d.clin)p+="Clinical Notes: "+d.clin+"\n";
+  p+="\nPERFORM A COMPREHENSIVE MULTI-LAYER DENIAL VALIDATION:\n\n";
+  p+="1. DENIAL CODE ACCURACY - Decode each denial/adjustment code precisely (CO, PR, OA, N, MA, B, M codes). State EXACTLY what each code means per CMS official definitions. Flag if any code is used incorrectly by the payer.\n\n";
+  p+="2. CMS COVERAGE VALIDATION - Cross-reference against:\n";
+  p+="   - CMS National Coverage Determinations (NCDs): Does an NCD exist for CPT "+d.cpts+"? If yes, are coverage criteria met?\n";
+  p+="   - Local Coverage Determinations (LCDs): Does the applicable MAC (Noridian/CGS/Novitas/First Coast/WPS/Palmetto/NGS) have an LCD for this service? Are indications/limitations met?\n";
+  p+="   - NCCI (National Correct Coding Initiative) Edits: Is there a Column 1/Column 2 bundling edit? Is there a Medically Unlikely Edit (MUE) issue? Can a modifier override the edit?\n";
+  p+="   - CPT/ICD-10 Diagnosis Linkage: Is the diagnosis "+d.dx+" an approved indication for CPT "+d.cpts+" per CMS/LCD criteria?\n";
+  p+="   - Frequency Limitations: Does CMS/LCD limit how often this service can be billed per year/benefit period?\n";
+  p+="   - Place of Service Rules: Are there site-of-service restrictions per CMS?\n\n";
+  p+="3. VALID OR INVALID DENIAL DETERMINATION - Based on the above analysis:\n";
+  p+="   STATE CLEARLY: Is this denial VALID or INVALID?\n";
+  p+="   Provide the specific regulatory/policy basis for your determination.\n";
+  p+="   Calculate overturn probability as a percentage.\n\n";
+  p+="4. PAYER-SPECIFIC POLICY - Does "+S.payer+"'s own coverage policy align with or exceed CMS guidelines? Note any payer-specific restrictions more stringent than CMS.\n\n";
+  p+="5. APPEAL STRATEGY - Based on whether denial is valid/invalid:\n";
+  p+="   - Appeal level to file given '"+d.app+"'\n";
+  p+="   - "+S.payer+" appeal deadline and filing address/portal\n";
+  p+="   - Specific documentation needed (clinical notes format, LMN structure, peer-reviewed literature)\n";
+  p+="   - Whether to request Peer-to-Peer (P2P) review at "+S.payer+" — process, phone, timeframe\n\n";
+  p+="6. APPEAL LETTER KEY ARGUMENTS - The 3-5 strongest arguments citing:\n";
+  p+="   - Specific NCD/LCD policy numbers and coverage criteria\n";
+  p+="   - NCCI edit override justification if applicable\n";
+  p+="   - Medical necessity criteria met per clinical guidelines\n";
+  p+="   - "+S.payer+" own policy language if it supports the service\n\n";
+  p+="7. ESCALATION PATH - If appeal denied: IRO/external review process, state Department of Insurance contact, grievance process at "+S.payer+"\n\n";
+  p+="8. TIMELY FILING STATUS - Is there still time to appeal? Calculate urgency.\n\n";
+  p+="9. PRO TIPS - 2 specific tactics proven to work when challenging this type of denial at "+S.payer+".";
+
+  callAI(p,[{role:"user",content:p}]);
+}
+
+function gv(id){var el=document.getElementById(id);return el?el.value:"";}
+
+// ══════════════════════════════════════════════════════════════
+// ⚙️  CONFIGURATION — paste your Gemini API key below
+// Get your free key at: aistudio.google.com/app/apikey
+// Just replace the text between the quotes, nothing else
+// ══════════════════════════════════════════════════════════════
+var GEMINI_API_KEY = "PASTE_YOUR_GEMINI_API_KEY_HERE";
+var GEMINI_MODEL   = "gemini-1.5-flash";   // fast & free-tier friendly
+// ══════════════════════════════════════════════════════════════
+
+// ── SYSTEM PROMPT ──
+var SP = "You are PayerIQ, an elite AI system for Revenue Cycle Management (RCM) professionals. You have deep, authoritative, policy-level knowledge of every US health insurance payer.\n\n"+
+"DENIAL EXPERTISE: You validate every denial against ALL applicable guidelines:\n"+
+"- CMS National Coverage Determinations (NCDs) — whether a national policy exists and if criteria are met\n"+
+"- Local Coverage Determinations (LCDs) — MAC-specific policies (Noridian, CGS, Novitas, First Coast, WPS, Palmetto, NGS)\n"+
+"- NCCI (National Correct Coding Initiative) Edits — Column 1/Column 2 bundling edits, MUE (Medically Unlikely Edits), modifier override possibilities\n"+
+"- ICD-10/CPT Diagnosis-to-Procedure linkage validity\n"+
+"- CMS Place of Service rules and Site-of-Service differentials\n"+
+"- Frequency limitations and benefit period restrictions\n"+
+"- Payer-specific coverage policies that may be more restrictive than CMS\n"+
+"- CARC/RARC/CO/PR/OA/N/MA/B/M code official CMS definitions\n\n"+
+"You clearly state whether denials are VALID or INVALID based on official guidelines, and provide specific policy citations.\n\n"+
+"HTML FORMAT — use ONLY these class names:\n"+
+"<h3> section headers | <ul><li> lists\n"+
+"<div class=\"hbox\"> key guidance | <div class=\"wbox\"> warnings | <div class=\"tbox\"> pro tips | <div class=\"dbox\"> critical issues\n\n"+
+"Always: cite specific policy numbers/sources, flag state/plan variations, include real phone numbers and portal URLs, give actionable next steps, end with payer-specific pro tips.";
+
+// ── GEMINI API HELPERS ──
+// Convert internal conv array {role,content} → Gemini contents format
+// Gemini uses "model" instead of "assistant"
+function toGeminiContents(conv){
+  return conv.map(function(m){
+    var role=m.role==="assistant"?"model":"user";
+    return {role:role,parts:[{text:m.content}]};
+  });
+}
+
+function parseGeminiResponse(data){
+  if(data.error) throw new Error(data.error.message||"Gemini API error");
+  if(data.candidates&&data.candidates[0]&&data.candidates[0].content&&data.candidates[0].content.parts){
+    return data.candidates[0].content.parts.map(function(p){return p.text||"";}).join("");
+  }
+  return "No response received.";
+}
+
+function geminiRequest(convForGemini){
+  if(GEMINI_API_KEY==="PASTE_YOUR_GEMINI_API_KEY_HERE"){
+    return Promise.reject(new Error("NO_KEY"));
+  }
+  var url="https://generativelanguage.googleapis.com/v1beta/models/"+GEMINI_MODEL+":generateContent?key="+GEMINI_API_KEY;
+  var body={
+    systemInstruction:{parts:[{text:SP}]},
+    contents:convForGemini,
+    generationConfig:{maxOutputTokens:1500,temperature:0.3}
+  };
+  return fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)})
+    .then(function(r){if(!r.ok)return r.json().then(function(e){throw new Error(e.error&&e.error.message?e.error.message:"HTTP "+r.status);});return r.json();});
+}
+
+// ── CALL AI (initial) ──
+function callAI(prompt,initConv){
+  if(GEMINI_API_KEY==="PASTE_YOUR_GEMINI_API_KEY_HERE"){
+    appendAIMsg('<div class="dbox"><strong>⚙️ API Key Required</strong><br>Open this HTML file in Notepad/TextEdit, find the line:<br><code style="background:rgba(0,0,0,0.3);padding:2px 6px;border-radius:4px;">var GEMINI_API_KEY = "PASTE_YOUR_GEMINI_API_KEY_HERE";</code><br><br>Replace <code>PASTE_YOUR_GEMINI_API_KEY_HERE</code> with your actual Gemini API key.<br><br>Get a free key at: <strong>aistudio.google.com/app/apikey</strong></div>');
+    return;
+  }
+  showTyping();
+  S.loading=true;
+  var btn=document.getElementById("sendBtn");
+  if(btn)btn.disabled=true;
+  var gConv=toGeminiContents(initConv);
+  geminiRequest(gConv)
+  .then(function(data){
+    var t=parseGeminiResponse(data);
+    S.conv=initConv.concat([{role:"assistant",content:t}]);
+    hideTyping();
+    appendAIMsg(t);
+    S.loading=false;
+    var b=document.getElementById("sendBtn");if(b)b.disabled=false;
+  })
+  .catch(function(err){
+    hideTyping();
+    var msg=String(err.message||err);
+    if(msg==="NO_KEY"){
+      appendAIMsg('<div class="dbox">⚙️ Please add your Gemini API key to the file first.</div>');
+    } else if(msg.indexOf("API_KEY_INVALID")>=0||msg.indexOf("400")>=0){
+      appendAIMsg('<p style="color:#ff3d5e">⚠️ Invalid API key. Double-check your Gemini key at aistudio.google.com/app/apikey</p>');
+    } else {
+      appendAIMsg('<p style="color:#ff3d5e">⚠️ Error: '+esc(msg)+'</p>');
+    }
+    S.loading=false;
+    var b=document.getElementById("sendBtn");if(b)b.disabled=false;
+  });
+}
+
+// ── SEND FOLLOW-UP ──
+function sendFU(){
+  var inp=document.getElementById("fuIn");
+  if(!inp||!inp.value.trim()||S.loading)return;
+  if(GEMINI_API_KEY==="PASTE_YOUR_GEMINI_API_KEY_HERE"){
+    appendAIMsg('<div class="dbox">⚙️ Please add your Gemini API key to the file first. Find the line <code>var GEMINI_API_KEY</code> and paste your key.</div>');
+    return;
+  }
+  var t=inp.value.trim();
+  inp.value="";inp.style.height="auto";
+  // Build updated conversation including new user message
+  var nc=S.conv.concat([{role:"user",content:t}]);
+  appendUserMsg(t);
+  S.loading=true;
+  var btn=document.getElementById("sendBtn");if(btn)btn.disabled=true;
+  showTyping();
+  var gConv=toGeminiContents(nc);
+  geminiRequest(gConv)
+  .then(function(data){
+    var txt=parseGeminiResponse(data);
+    S.conv=nc.concat([{role:"assistant",content:txt}]);
+    hideTyping();
+    appendAIMsg(txt);
+    S.loading=false;
+    var b=document.getElementById("sendBtn");if(b)b.disabled=false;
+  })
+  .catch(function(err){
+    hideTyping();
+    appendAIMsg('<p style="color:#ff3d5e">⚠️ Error: '+esc(String(err.message||err))+'</p>');
+    S.loading=false;
+    var b=document.getElementById("sendBtn");if(b)b.disabled=false;
+  });
+}
+
+// INIT
+render();
+</script>
+</body>
+</html>
