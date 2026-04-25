@@ -1,0 +1,892 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PayerIQ Pro — AR Specialist Suite</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&family=Syne:wght@700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
+<style>
+:root{--bg:#030810;--s:#060d1a;--s2:#0a1424;--s3:#101c30;--cyan:#00e5ff;--red:#ff3d5e;--green:#00e5a0;--amber:#ffb800;--violet:#a78bfa;--tx:#e2f0ff;--tx2:#5a8aaa;--tx3:#1e3a52;}
+*{box-sizing:border-box;margin:0;padding:0;}
+html,body{height:100%;background:var(--bg);font-family:'Inter',sans-serif;color:var(--tx);overflow:hidden;}
+#app{display:flex;flex-direction:column;height:100vh;position:relative;}
+::-webkit-scrollbar{width:3px;height:3px;}
+::-webkit-scrollbar-thumb{background:rgba(0,229,255,0.15);border-radius:3px;}
+.bg{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden;}
+.bg-grid{position:absolute;inset:0;background-image:linear-gradient(rgba(0,229,255,0.025) 1px,transparent 1px),linear-gradient(90deg,rgba(0,229,255,0.025) 1px,transparent 1px);background-size:44px 44px;animation:gridMove 12s linear infinite;}
+.bg-r1{position:absolute;top:-10%;left:20%;width:500px;height:500px;border-radius:50%;background:radial-gradient(circle,rgba(0,80,160,0.12),transparent 70%);}
+.bg-r2{position:absolute;bottom:0;right:5%;width:500px;height:500px;border-radius:50%;background:radial-gradient(circle,rgba(124,58,237,0.07),transparent 70%);}
+.scan{position:absolute;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,rgba(0,229,255,0.15),rgba(0,229,255,0.4),rgba(0,229,255,0.15),transparent);animation:scanMove 7s linear infinite;}
+@keyframes gridMove{0%{background-position:0 0}100%{background-position:44px 44px}}
+@keyframes scanMove{0%{top:-5%}100%{top:110%}}
+@keyframes fadeUp{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+@keyframes glowPulse{0%,100%{box-shadow:0 0 8px rgba(0,229,255,0.2)}50%{box-shadow:0 0 24px rgba(0,229,255,0.5)}}
+@keyframes livePulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:0;transform:scale(2)}}
+@keyframes dotBlink{0%,100%{opacity:.2;transform:translateY(0)}50%{opacity:1;transform:translateY(-5px)}}
+.fadeup{animation:fadeUp .3s cubic-bezier(.16,1,.3,1) both;}
+/* TOPBAR */
+.topbar{height:52px;display:flex;align-items:center;padding:0 18px;gap:14px;background:rgba(3,8,16,0.95);border-bottom:1px solid rgba(0,229,255,0.08);backdrop-filter:blur(20px);flex-shrink:0;z-index:50;position:relative;}
+.logo-icon{width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,rgba(0,229,255,0.16),rgba(124,58,237,0.16));border:1px solid rgba(0,229,255,0.3);display:flex;align-items:center;justify-content:center;font-size:14px;animation:glowPulse 3s ease infinite;flex-shrink:0;}
+.logo-name{font-family:'Orbitron',monospace;font-weight:900;font-size:13px;letter-spacing:2px;color:var(--tx);line-height:1;}
+.logo-name span{color:var(--cyan);}
+.logo-sub{font-family:'JetBrains Mono',monospace;font-size:7px;color:rgba(0,229,255,0.3);letter-spacing:2px;margin-top:2px;}
+.status-pill{display:flex;align-items:center;gap:6px;background:rgba(0,229,160,0.06);border:1px solid rgba(0,229,160,0.22);border-radius:20px;padding:4px 10px;flex-shrink:0;margin-left:auto;}
+.status-dot-wrap{position:relative;width:7px;height:7px;}
+.status-ring{position:absolute;inset:0;border-radius:50%;background:var(--green);animation:livePulse 2s ease infinite;opacity:.5;}
+.status-core{position:absolute;inset:0;border-radius:50%;background:var(--green);}
+.status-text{font-family:'JetBrains Mono',monospace;font-size:9px;color:var(--green);letter-spacing:1.5px;}
+.mod-bc{display:flex;align-items:center;gap:7px;font-family:'JetBrains Mono',monospace;font-size:10px;color:rgba(0,229,255,0.35);letter-spacing:.8px;}
+.mod-bc strong{color:var(--cyan);font-size:11px;}
+/* LAYOUT */
+.body{flex:1;display:flex;overflow:hidden;position:relative;z-index:5;}
+.modsidebar{width:194px;flex-shrink:0;background:rgba(3,8,16,0.75);border-right:1px solid rgba(0,229,255,0.07);display:flex;flex-direction:column;backdrop-filter:blur(16px);overflow-y:auto;}
+.main{flex:1;display:flex;flex-direction:column;overflow:hidden;}
+.two-panel{flex:1;display:flex;overflow:hidden;}
+.form-panel{width:306px;flex-shrink:0;padding:16px 14px;border-right:1px solid rgba(0,229,255,0.07);overflow-y:auto;display:flex;flex-direction:column;gap:11px;}
+.resp-panel{flex:1;padding:18px;overflow-y:auto;}
+/* MODULE NAV */
+.mod-nav-lbl{font-family:'JetBrains Mono',monospace;font-size:8px;color:rgba(0,229,255,0.18);letter-spacing:2px;padding:15px 13px 7px;}
+.mod-item{display:flex;align-items:center;gap:9px;padding:7px 10px;border-radius:8px;border:1px solid transparent;cursor:pointer;margin:0 7px 2px;transition:all .14s;font-size:11.5px;color:var(--tx2);}
+.mod-item.active{background:rgba(0,229,255,0.06);border-color:rgba(0,229,255,0.2);color:var(--cyan);font-weight:600;}
+.mod-item:not(.active):hover{background:rgba(0,229,255,0.03);border-color:rgba(0,229,255,0.05);}
+.mod-icon{font-size:13px;flex-shrink:0;line-height:1;}
+.mod-footer{margin-top:auto;padding:10px 13px;border-top:1px solid rgba(0,229,255,0.06);font-family:'JetBrains Mono',monospace;font-size:8px;color:rgba(0,229,255,0.12);letter-spacing:.8px;line-height:2;}
+/* FORM ELEMENTS */
+.flbl{font-size:10px;font-family:'JetBrains Mono',monospace;letter-spacing:1.2px;text-transform:uppercase;color:var(--tx2);margin-bottom:5px;}
+.fld{display:flex;flex-direction:column;}
+.nx-inp,.nx-sel,.nx-ta{width:100%;background:rgba(0,229,255,0.03);border:1px solid rgba(0,229,255,0.12);border-radius:9px;padding:9px 12px;color:var(--tx);font-size:13px;font-family:'Inter',sans-serif;outline:none;transition:all .18s;}
+.nx-sel{appearance:none;cursor:pointer;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 10 10'%3E%3Cpath fill='%231e3a52' d='M5 7L1 3h8z'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center;background-color:rgba(0,229,255,0.03);}
+.nx-ta{resize:vertical;line-height:1.6;}
+.nx-inp::placeholder,.nx-ta::placeholder{color:var(--tx3);}
+.nx-inp:focus,.nx-sel:focus,.nx-ta:focus{border-color:rgba(0,229,255,0.38);box-shadow:0 0 10px rgba(0,229,255,0.08);}
+.nx-sel option{background:#060d1a;color:var(--tx);}
+input[type="date"]{color-scheme:dark;}
+/* BUTTONS */
+.run-btn{width:100%;border-radius:10px;padding:11px 18px;font-family:'Syne',sans-serif;font-weight:700;font-size:13px;cursor:pointer;letter-spacing:.4px;transition:all .18s;display:flex;align-items:center;justify-content:center;gap:8px;border:1px solid rgba(0,229,255,0.35);background:linear-gradient(135deg,rgba(0,229,255,0.1),rgba(124,58,237,0.07));color:var(--cyan);}
+.run-btn:hover:not(:disabled){background:linear-gradient(135deg,rgba(0,229,255,0.2),rgba(124,58,237,0.15));box-shadow:0 0 22px rgba(0,229,255,0.18);transform:translateY(-1px);}
+.run-btn:disabled{opacity:.4;cursor:not-allowed;transform:none!important;}
+.sec-btn{width:100%;border-radius:8px;padding:8px;font-family:'JetBrains Mono',monospace;font-size:10px;cursor:pointer;letter-spacing:.8px;border:1px solid rgba(0,229,255,0.1);background:rgba(0,229,255,0.03);color:var(--tx3);transition:all .15s;}
+.sec-btn:hover{border-color:rgba(0,229,255,0.2);color:var(--tx2);}
+/* CALLOUT BOXES */
+.info-box{background:rgba(0,229,255,0.04);border:1px solid rgba(0,229,255,0.1);border-radius:8px;padding:9px 11px;font-size:11px;color:var(--tx2);line-height:1.65;}
+.day-alert{border-radius:8px;padding:8px 11px;font-size:12px;display:flex;align-items:center;gap:7px;}
+/* RESPONSE */
+.resp-box{background:rgba(6,16,36,0.82);border:1px solid rgba(0,229,255,0.1);border-radius:12px;padding:20px;font-size:13.5px;line-height:1.72;min-height:180px;}
+.resp-empty{background:rgba(6,16,36,0.4);border:1px dashed rgba(0,229,255,0.08);border-radius:12px;padding:50px 20px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:180px;}
+.ai-body h3{font-family:'Orbitron',monospace;font-size:10px;font-weight:700;color:var(--cyan);margin:14px 0 7px;padding-bottom:4px;border-bottom:1px solid rgba(0,229,255,0.1);letter-spacing:2px;text-transform:uppercase;}
+.ai-body h3:first-child{margin-top:0;}
+.ai-body ul{padding-left:18px;margin:7px 0;}
+.ai-body li{margin-bottom:5px;color:var(--tx2);line-height:1.7;font-size:13px;}
+.ai-body li strong,.ai-body strong{color:var(--tx);font-weight:600;}
+.ai-body p{margin-bottom:9px;color:var(--tx2);line-height:1.75;font-size:13px;}
+.ai-body p:last-child{margin-bottom:0;}
+.ai-body a{color:var(--cyan);}
+.hbox{background:linear-gradient(135deg,rgba(0,229,255,0.06),rgba(0,184,217,0.03));border:1px solid rgba(0,229,255,0.18);border-left:2px solid var(--cyan);border-radius:8px;padding:11px 14px;margin:9px 0;font-size:13px;color:var(--tx2);}
+.wbox{background:linear-gradient(135deg,rgba(255,184,0,0.06),rgba(200,120,0,0.03));border:1px solid rgba(255,184,0,0.18);border-left:2px solid var(--amber);border-radius:8px;padding:11px 14px;margin:9px 0;font-size:13px;color:#c9a840;}
+.tbox{background:linear-gradient(135deg,rgba(0,229,160,0.06),rgba(0,180,100,0.03));border:1px solid rgba(0,229,160,0.18);border-left:2px solid var(--green);border-radius:8px;padding:11px 14px;margin:9px 0;font-size:13px;color:#5dbf94;}
+.dbox{background:linear-gradient(135deg,rgba(255,61,94,0.06),rgba(180,0,30,0.03));border:1px solid rgba(255,61,94,0.18);border-left:2px solid var(--red);border-radius:8px;padding:11px 14px;margin:9px 0;font-size:13px;color:#c45570;}
+/* TYPING */
+.typing-row{display:flex;gap:10px;}
+.typing-bubble{background:rgba(6,16,36,0.82);border:1px solid rgba(0,229,255,0.1);border-radius:4px 12px 12px 12px;padding:12px 16px;display:flex;align-items:center;gap:8px;}
+.typing-label{font-family:'JetBrains Mono',monospace;font-size:10px;color:rgba(0,229,255,0.3);letter-spacing:1.5px;}
+.dot1,.dot2,.dot3{width:5px;height:5px;border-radius:50%;background:var(--cyan);box-shadow:0 0 6px var(--cyan);}
+.dot1{animation:dotBlink 1.2s 0s ease infinite;}
+.dot2{animation:dotBlink 1.2s .18s ease infinite;}
+.dot3{animation:dotBlink 1.2s .36s ease infinite;}
+/* LETTER DL BAR */
+.dl-bar{display:flex;align-items:center;gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid rgba(0,229,255,0.08);}
+.dl-btn{display:inline-flex;align-items:center;gap:7px;background:linear-gradient(135deg,rgba(0,229,255,0.12),rgba(124,58,237,0.1));border:1px solid rgba(0,229,255,0.35);border-radius:9px;padding:7px 16px;color:var(--cyan);font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:1px;cursor:pointer;font-weight:700;transition:all .2s;}
+.dl-btn:hover{background:linear-gradient(135deg,rgba(0,229,255,0.22),rgba(124,58,237,0.18));box-shadow:0 0 18px rgba(0,229,255,0.16);}
+.phi-badge{display:inline-flex;align-items:center;gap:5px;background:rgba(255,184,0,0.08);border:1px solid rgba(255,184,0,0.25);border-radius:6px;padding:3px 9px;font-family:'JetBrains Mono',monospace;font-size:9px;color:var(--amber);letter-spacing:.8px;}
+/* PATTERNS */
+.log-row{display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid rgba(0,229,255,0.05);font-size:11px;}
+.cnt-badge{border-radius:5px;padding:2px 8px;font-size:10px;font-weight:700;font-family:'JetBrains Mono',monospace;}
+/* GRID */
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+/* TYPEAHEAD */
+.ta-wrap{position:relative;}
+.ta-drop{display:none;position:absolute;top:calc(100% - 1px);left:0;right:0;background:#0a1424;border:1px solid rgba(0,229,255,0.22);border-top:1px solid rgba(0,229,255,0.07);border-radius:0 0 9px 9px;z-index:200;max-height:196px;overflow-y:auto;}
+.ta-item{padding:8px 12px;font-size:12px;color:var(--tx2);cursor:pointer;transition:background .1s;}
+.ta-item:hover,.ta-item.ta-active{background:rgba(0,229,255,0.08);color:var(--tx);}
+.ta-empty{padding:8px 12px;font-size:11px;color:var(--tx3);font-family:'JetBrains Mono',monospace;}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="bg"><div class="bg-grid"></div><div class="bg-r1"></div><div class="bg-r2"></div><div class="scan"></div></div>
+  <div class="topbar">
+    <div style="display:flex;align-items:center;gap:9px;flex-shrink:0;">
+      <div class="logo-icon">⚡</div>
+      <div>
+        <div class="logo-name">PAYER<span>IQ</span> <span style="font-size:9px;color:rgba(0,229,255,0.45);letter-spacing:1px;font-weight:400">PRO</span></div>
+        <div class="logo-sub">AR SPECIALIST SUITE</div>
+      </div>
+    </div>
+    <div class="mod-bc" id="topBC"></div>
+    <div class="status-pill"><div class="status-dot-wrap"><div class="status-ring"></div><div class="status-core"></div></div><span class="status-text">ONLINE</span></div>
+  </div>
+  <div class="body">
+    <nav class="modsidebar" id="modSidebar"></nav>
+    <div class="main">
+      <div class="two-panel">
+        <div class="form-panel" id="formPanel"></div>
+        <div class="resp-panel" id="respPanel"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════
+// DATA
+// ═══════════════════════════════════════════
+
+var MODULES = [
+  {id:"payer",    icon:"🏥", label:"Payer Guidance"},
+  {id:"timely",   icon:"⏱️", label:"Timely Filing"},
+  {id:"appeal",   icon:"⚖️", label:"Appeal Analyzer"},
+  {id:"phone",    icon:"📞", label:"Phone Scripts"},
+  {id:"docs",     icon:"📋", label:"Doc Checklist"},
+  {id:"gi",       icon:"🔬", label:"GI Specialty Hub"},
+  {id:"eob",      icon:"📄", label:"EOB Interpreter"},
+  {id:"secondary",icon:"🔄", label:"Secondary Billing"},
+  {id:"modifier", icon:"🌿", label:"Modifier Advisor"},
+  {id:"aging",    icon:"📊", label:"Aging Prioritizer"},
+  {id:"patterns", icon:"🔍", label:"Denial Patterns"},
+  {id:"letters",  icon:"✉️", label:"Letter Templates"},
+  {id:"arnotes",  icon:"📝", label:"AR Notes"}
+];
+
+var PAYERS = ["Absolute Total Care SC","Aetna","Aetna Better Health (Medicaid)","Aetna Medicare Advantage","Allwell by Centene","AmeriHealth Caritas","AmeriHealth NJ","Anthem BCBS","Anthem Better Health (Medicaid)","Anthem HealthKeepers Plus","Arizona Complete Health","BCBS of Alabama","BCBS of Arizona","BCBS of Florida (Florida Blue)","BCBS of Illinois","BCBS of Kansas City","BCBS of Louisiana","BCBS of Massachusetts","BCBS of Michigan","BCBS of Minnesota","BCBS of North Carolina","BCBS of Oklahoma","BCBS of Rhode Island","BCBS of South Carolina","BCBS of Tennessee","BCBS of Texas","BCBS of Vermont","Blue Cross Blue Shield Federal FEP","Blue Shield of California","Buckeye Health Plan OH","CDPHP NY","CHAMPVA","CareFirst BCBS MD/DC/VA","CareOregon","CareSource","Centene Corporation","Cigna","Cigna Healthcare","Colorado Access","CommunityCare OK","Community Health Choice TX","Community Health Plan WA","ConnectiCare CT","Cook Children's Health Plan TX","Dean Health Plan WI","Denver Health Medical Plan","Devoted Health","EmblemHealth NY","Empire BCBS NY","First Health (Coventry)","Florida Blue","Gateway Health Plan PA","Geisinger Health Plan","GlobalHealth OK","Harvard Pilgrim Health Care","Healthy Blue NC Medicaid","Highmark BCBS","Highmark Blue Shield PA","Highmark WV","Humana","Humana Medicare Advantage","Humana Medicaid","IlliniCare IL","Independence Blue Cross PA","Indiana University Health Plans","Kaiser Permanente","Kaiser Permanente Medicare Advantage","Keystone First PA Medicaid","LA Care Health Plan","Louisiana Healthcare Connections","MagnaCare NY","Maryland Physicians Care","Medicaid Fee-for-Service","Medica Health Plans MN","Medicare Traditional Fee-for-Service","Medicare Advantage (General)","MedStar Family Choice DC","Meridian Health Plan MI","MetroPlus Health Plan NY","Molina Healthcare","Molina Medicaid","Molina Medicare","Multiplan / PHCS","Mutual of Omaha","Ohio Medicaid","OhioHealth","Optum Health","Oscar Health","Paramount Advantage OH","Peach State Health GA","Pennsylvania Health and Wellness","PHP Michigan","Point32Health MA","PreferredOne MN","Premera Blue Cross","Priority Health MI","Providence Health Plan OR","QualChoice AR","Railroad Medicare (Palmetto GBA)","Regence BlueCross BlueShield","SelectHealth UT","Simply Healthcare FL","Staywell Health Plan FL","Sunshine Health FL","Superior HealthPlan TX","TriCare East (Humana Military)","TriCare For Life","TriCare Prime","TriCare Select","TriCare West (Health Net Federal)","UCare MN","UnitedHealthcare","UnitedHealthcare Community Plan","UnitedHealthcare Medicare Advantage","UnitedHealthcare Medicare Complete","UPMC Health Plan","Veterans Affairs (VA) / Optum VA CCN","Virginia Premier Health Plan","WellCare","WellCare Medicaid","WellCare Medicare Advantage","WellSense Health Plan MA","WPS Health Insurance WI"];
+
+var CODES = ["CO-1","CO-2","CO-3","CO-4","CO-5","CO-6","CO-7","CO-8","CO-9","CO-10","CO-11","CO-13","CO-15","CO-16","CO-18","CO-19","CO-20","CO-21","CO-22","CO-23","CO-24","CO-26","CO-27","CO-29","CO-31","CO-45","CO-50","CO-55","CO-56","CO-57","CO-58","CO-59","CO-96","CO-97","CO-109","CO-119","CO-139","CO-167","CO-170","CO-173","CO-176","CO-177","CO-178","CO-197","CO-204","CO-222","CO-238","CO-272","PR-1","PR-2","PR-3","PR-26","PR-27","PR-96","PR-204","OA-18","OA-23","N1","N4","N10","N19","N30","N45","N56","N95","N104","N115","N119","N130","N180","N245","N264","N265","N290","N362","N443","N479","N517","N620","N657"];
+
+var GI_TOPICS = ["Colonoscopy: Screening vs Diagnostic Downgrade","Modifier -PT: Application & Payer Rules","Polyp Removal Code Combinations (45380/45384/45385)","Anesthesia / MAC Billing for GI Procedures","Capsule Endoscopy Coverage & LCD Requirements","Pathology Coordination & Billing","EGD / Upper Endoscopy (43239, 43249, 43270)","Hemorrhoid Banding (CPT 46221)","Bravo pH Capsule (CPT 91035)","Hydrogen Breath Testing (CPT 91065)","Infusion Therapy in GI Setting","Fecal Calprotectin (CPT 83520)","Colon Cancer Screening Coverage Rules","NCCI Bundling in GI Procedures","Same-Day E&M with GI Procedure (Modifier 25)","Anorectal Manometry (CPT 91122)","SmartPill / Motility Testing","Fibroscan / Elastography (CPT 91200)","Hemorrhoidectomy Coding"];
+
+var LETTER_TYPES = ["Standard Appeal Letter","Timely Filing Exception Letter","Medical Necessity Letter","Corrected Claim Cover Letter","Coordination of Benefits Request","Reconsideration Request (Pre-Appeal)","Refund / Overpayment Dispute Letter","Demand Letter (Prompt Pay Violation)"];
+
+var PHONE_OBJS = ["Check claim status","Appeal a denial","Request reprocessing","Escalate to supervisor","Request peer-to-peer review","Dispute timely filing","Verify authorization","Request EOB / ERA resend","Resolve COB issue","Request claim adjustment","Demand prompt pay interest"];
+
+var CATS = ["Prior Authorization Rules","Denial Management","Credentialing & Enrollment","Billing & Coding","Appeals Process","Escalation Pathways","Timely Filing Limits","Payer Portal & Contacts","Claims Submission Requirements","Medical Necessity Criteria","Network & Contracting"];
+
+// ═══════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════
+
+var S = {
+  mod: "payer",
+  loading: false,
+  lastContent: "",
+  lastLetterPayer: "",
+  denialLog: []
+};
+
+// ═══════════════════════════════════════════
+// SYSTEM PROMPT
+// ═══════════════════════════════════════════
+
+var SP = "You are PayerIQ Pro — the world's greatest Accounts Receivable specialist with 25+ years in healthcare Revenue Cycle Management, specializing in gastroenterology/GI practices. You have encyclopedic knowledge of all US payer policies, CMS regulations, NCCI edits, timely filing limits, appeal processes, modifier rules, denial management, ICD-10/CPT coding, and billing compliance.\n\n"+
+"USE ONLY THIS HTML FORMAT in all responses:\n"+
+"<h3>SECTION HEADER</h3> for section headers\n"+
+"<ul><li>content</li></ul> for bullet lists\n"+
+"<p>content</p> for paragraphs\n"+
+"<strong>text</strong> for emphasis\n"+
+"<div class=\"hbox\">content</div> for key guidance (blue highlight)\n"+
+"<div class=\"wbox\">content</div> for warnings / cautions (amber)\n"+
+"<div class=\"tbox\">content</div> for pro tips (green)\n"+
+"<div class=\"dbox\">content</div> for critical issues or hard deadlines (red)\n\n"+
+"Always: cite exact policy numbers and regulatory sources, provide payer-specific details, give actionable step-by-step guidance, include real deadlines and timelines. Never be vague.";
+
+// ═══════════════════════════════════════════
+// UTILITIES
+// ═══════════════════════════════════════════
+
+function esc(t){return String(t||"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+function gv(id){var el=document.getElementById(id);return el?el.value.trim():"";}
+function daysSince(ds){if(!ds)return null;return Math.floor((new Date()-new Date(ds))/86400000);}
+function payerTypeahead(inputId, initVal){
+  return '<div class="ta-wrap"><input id="'+inputId+'" class="nx-inp" style="border-radius:9px" placeholder="Type to search payer..." autocomplete="off" value="'+(initVal?esc(initVal):'')+'" onkeydown="taKey(event,\''+inputId+'\')" oninput="taFilter(\''+inputId+'\')" onfocus="taFilter(\''+inputId+'\')" onblur="taBlur(\''+inputId+'\')"><div class="ta-drop" id="tad_'+inputId+'"></div></div>';
+}
+function taFilter(id){
+  var inp=document.getElementById(id);
+  var drop=document.getElementById('tad_'+id);
+  if(!inp||!drop)return;
+  var q=inp.value.toLowerCase().trim();
+  var matches=q?PAYERS.filter(function(p){return p.toLowerCase().indexOf(q)>=0;}):PAYERS;
+  if(!matches.length){drop.innerHTML='<div class="ta-empty">No payers match "'+esc(inp.value)+'"</div>';drop.style.display='block';return;}
+  drop.innerHTML=matches.slice(0,10).map(function(p,i){
+    var hi=p.replace(new RegExp('('+q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')','gi'),'<strong style="color:var(--cyan)">$1</strong>');
+    return'<div class="ta-item" data-val="'+esc(p)+'" data-idx="'+i+'" onmousedown="taPick(\''+id+'\',\''+p.replace(/\\/g,'\\\\').replace(/'/g,"\\'")+'\')" >'+hi+'</div>';
+  }).join('');
+  drop.style.display='block';
+}
+function taPick(id,val){
+  var inp=document.getElementById(id);
+  var drop=document.getElementById('tad_'+id);
+  if(inp)inp.value=val;
+  if(drop){drop.innerHTML='';drop.style.display='none';}
+}
+function taBlur(id){
+  setTimeout(function(){
+    var drop=document.getElementById('tad_'+id);
+    if(drop){drop.innerHTML='';drop.style.display='none';}
+  },180);
+}
+function taKey(e,id){
+  var drop=document.getElementById('tad_'+id);
+  if(!drop||drop.style.display==='none')return;
+  var items=drop.querySelectorAll('.ta-item');
+  var cur=drop.querySelector('.ta-active');
+  var idx=cur?parseInt(cur.getAttribute('data-idx')):-1;
+  if(e.key==='ArrowDown'){e.preventDefault();var nx=drop.querySelector('[data-idx="'+(idx+1)+'"]');if(nx){if(cur)cur.classList.remove('ta-active');nx.classList.add('ta-active');}}
+  else if(e.key==='ArrowUp'){e.preventDefault();var pv=drop.querySelector('[data-idx="'+(idx-1)+'"]');if(pv){if(cur)cur.classList.remove('ta-active');pv.classList.add('ta-active');}}
+  else if(e.key==='Enter'||e.key==='Tab'){if(cur){e.preventDefault();taPick(id,cur.getAttribute('data-val'));}}
+  else if(e.key==='Escape'){drop.innerHTML='';drop.style.display='none';}
+}
+function codeOpts(sel){
+  var h='<option value="">-- Select Denial Code --</option>';
+  for(var i=0;i<CODES.length;i++){var c=CODES[i];h+='<option value="'+esc(c)+'"'+(c===sel?' selected':'')+'>'+esc(c)+'</option>';}
+  return h;
+}
+function fld(label,input){return '<div class="fld"><div class="flbl">'+esc(label)+'</div>'+input+'</div>';}
+function runBtn(label,fn){return '<button id="runBtn" class="run-btn" onclick="'+fn+'()">'+label+'</button>';}
+
+// ═══════════════════════════════════════════
+// API CALL — integrated with chat.js handler
+// Supports: Gemini primary, Claude backup,
+//   in-memory cache hits, retry + backup UI
+// ═══════════════════════════════════════════
+
+// Stores the last prompt so retry/backup buttons can reuse it
+S.lastPrompt = "";
+
+function callAI(prompt, useBackup){
+  if(S.loading) return;
+  S.lastPrompt = prompt;
+  S.loading = true;
+  var btn = document.getElementById("runBtn");
+  if(btn) btn.disabled = true;
+  showLoading();
+
+  var body = {
+    messages: [{role:"user", content: prompt}],
+    system: SP
+  };
+  if(useBackup) body.useBackup = true;
+
+  fetch("/api/chat", {
+    method: "POST",
+    headers: {"Content-Type":"application/json"},
+    body: JSON.stringify(body)
+  })
+  .then(function(r){
+    // Parse JSON regardless of status so we can read error fields
+    return r.json().then(function(data){ return {status: r.status, data: data}; });
+  })
+  .then(function(res){
+    var status = res.status;
+    var data   = res.data;
+
+    // ── Hard server errors (500) ───────────────────────────────────────────
+    if(status >= 500 && !data.retryable && !data.canUseBackup){
+      throw new Error(data.error || "Server error "+status);
+    }
+
+    // ── Retryable / backup-available errors (503) ─────────────────────────
+    // chat.js returns { error, retryable: true, canUseBackup: true }
+    if(data.error && (data.retryable || data.canUseBackup)){
+      setRetryResult(data.error, data.retryable, data.canUseBackup);
+      return;
+    }
+
+    // ── canRetry flag — Gemini responded but found no grounded sources ─────
+    // chat.js returns { text, grounded: false, canRetry: true }
+    if(data.canRetry && !data.grounded){
+      setUngroundedResult(data.text, data.canRetry);
+      return;
+    }
+
+    // ── Successful response ────────────────────────────────────────────────
+    if(data.error) throw new Error(data.error);
+    var txt = data.text || "";
+    S.lastContent = txt;
+
+    // Build optional meta-bar (cache badge + source links)
+    var meta = buildMetaBar(data);
+    setResult(txt, meta);
+  })
+  .catch(function(err){
+    setResult('<p style="color:var(--red)">&#9888; Error: '+esc(String(err.message||err))+'</p>');
+  })
+  .finally(function(){
+    S.loading = false;
+    var b = document.getElementById("runBtn");
+    if(b) b.disabled = false;
+  });
+}
+
+// ── Retry with Gemini (same prompt, no useBackup) ──────────────────────────
+function retryPrimary(){
+  if(S.lastPrompt) callAI(S.lastPrompt, false);
+}
+
+// ── Manual Claude backup (sends useBackup: true per chat.js contract) ──────
+function retryBackup(){
+  if(S.lastPrompt) callAI(S.lastPrompt, true);
+}
+
+// ── Render helpers ─────────────────────────────────────────────────────────
+
+// Shows error state with optional Retry and/or Try Backup AI buttons
+function setRetryResult(errorMsg, showRetry, showBackup){
+  var rp = document.getElementById("respPanel");
+  if(!rp) return;
+  var btns = '';
+  if(showRetry)  btns += '<button class="run-btn" style="margin-top:10px;max-width:220px" onclick="retryPrimary()">&#8635; Retry</button>';
+  if(showBackup) btns += '<button class="run-btn" style="margin-top:10px;max-width:220px;margin-left:8px;border-color:rgba(167,139,250,0.5);color:var(--violet)" onclick="retryBackup()">&#9889; Try Backup AI</button>';
+  rp.innerHTML = '<div class="resp-box fadeup">'
+    + '<div class="dbox">&#9888; '+esc(errorMsg)+'</div>'
+    + '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:4px;">'+btns+'</div>'
+    + '</div>';
+}
+
+// Shows ungrounded response with a "Try Backup AI" option
+function setUngroundedResult(txt, canRetry){
+  var rp = document.getElementById("respPanel");
+  if(!rp) return;
+  var notice = '<div class="wbox" style="margin-bottom:12px">&#9888; Live payer sources could not be verified. '
+    + (canRetry ? 'You can <button class="sec-btn" style="display:inline;padding:2px 10px;margin-left:4px" onclick="retryBackup()">Try Backup AI</button> for a second opinion.' : '')
+    + '</div>';
+  var isLetter = (S.mod === "letters");
+  var dlBar = isLetter ? '<div class="dl-bar"><button class="dl-btn" onclick="downloadDocx()">&#8595; Download .docx</button><span class="phi-badge">&#128274; HIPAA — PHI in [BRACKETS]</span></div>' : '';
+  S.lastContent = txt || "";
+  rp.innerHTML = '<div class="resp-box fadeup">'+notice+'<div class="ai-body">'+(txt||'')+'</div>'+dlBar+'</div>';
+}
+
+// Builds a small meta bar showing model used, cache badge, and source links
+function buildMetaBar(data){
+  if(!data) return '';
+  var parts = [];
+  if(data.fromCache){
+    parts.push('<span style="background:rgba(0,229,160,0.08);border:1px solid rgba(0,229,160,0.25);border-radius:5px;padding:2px 8px;font-family:JetBrains Mono,monospace;font-size:9px;color:var(--green);letter-spacing:1px;">&#9711; CACHED</span>');
+  }
+  if(data.sources && data.sources.length > 0){
+    var links = data.sources.slice(0,3).map(function(u){
+      try{
+        var host = new URL(u).hostname.replace(/^www\./,'');
+        return '<a href="'+esc(u)+'" target="_blank" rel="noopener" style="color:var(--cyan);font-size:10px;font-family:JetBrains Mono,monospace;">'+esc(host)+'</a>';
+      } catch(e){ return ''; }
+    }).filter(Boolean).join(' &nbsp;·&nbsp; ');
+    if(links) parts.push('<span style="color:var(--tx3);font-size:9px;">Sources: '+links+'</span>');
+  }
+  if(!parts.length) return '';
+  return '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:12px;padding-top:10px;border-top:1px solid rgba(0,229,255,0.07);">'+parts.join('')+'</div>';
+}
+
+// ═══════════════════════════════════════════
+// RENDER
+// ═══════════════════════════════════════════
+
+function showLoading(){
+  var rp=document.getElementById("respPanel");
+  if(!rp)return;
+  rp.innerHTML='<div class="typing-row"><div style="width:32px;height:32px;border-radius:8px;background:linear-gradient(135deg,rgba(0,229,255,0.14),rgba(124,58,237,0.14));border:1px solid rgba(0,229,255,0.28);display:flex;align-items:center;justify-content:center;font-family:JetBrains Mono,monospace;font-size:10px;color:var(--cyan);flex-shrink:0;">AI</div><div class="typing-bubble"><span class="typing-label">ANALYZING</span><div class="dot1"></div><div class="dot2"></div><div class="dot3"></div></div></div>';
+}
+
+function setResult(html, meta){
+  var rp=document.getElementById("respPanel");
+  if(!rp)return;
+  var isLetter=(S.mod==="letters");
+  var dlBar=isLetter?'<div class="dl-bar"><button class="dl-btn" onclick="downloadDocx()">&#8595; Download .docx</button><span class="phi-badge">&#128274; HIPAA — PHI in [BRACKETS]</span></div>':'';
+  rp.innerHTML='<div class="resp-box fadeup"><div class="ai-body">'+html+'</div>'+dlBar+(meta||'')+'</div>';
+}
+
+function renderEmpty(){
+  var rp=document.getElementById("respPanel");
+  if(!rp)return;
+  var m=getMod();
+  rp.innerHTML='<div class="resp-empty"><div style="font-size:40px">'+m.icon+'</div><div style="color:var(--tx3);font-size:13px;text-align:center;line-height:1.8;">'+esc(m.label)+'<br><span style="font-size:11px;">Fill in the fields on the left<br>and click the button to get expert guidance</span></div></div>';
+}
+
+function getMod(){return MODULES.filter(function(m){return m.id===S.mod;})[0]||MODULES[0];}
+
+function renderTopBC(){
+  var el=document.getElementById("topBC");
+  if(!el)return;
+  var m=getMod();
+  el.innerHTML='<span>PayerIQ Pro</span><span style="color:rgba(0,229,255,0.18)">&#8250;</span><strong>'+esc(m.icon+" "+m.label)+'</strong>';
+}
+
+function renderSidebar(){
+  var sb=document.getElementById("modSidebar");
+  if(!sb)return;
+  var h='<div class="mod-nav-lbl">// MODULES</div>';
+  for(var i=0;i<MODULES.length;i++){
+    var m=MODULES[i];
+    h+='<div class="mod-item'+(m.id===S.mod?" active":"")+'" data-id="'+m.id+'" onclick="switchMod(this.getAttribute(\'data-id\'))"><span class="mod-icon">'+m.icon+'</span><span>'+esc(m.label)+'</span></div>';
+  }
+  h+='<div class="mod-footer"><div style="color:rgba(0,229,255,0.3)">&#9679; AI POWERED</div><div>GI SPECIALTY READY</div><div>Educational use only</div></div>';
+  sb.innerHTML=h;
+}
+
+function switchMod(id){
+  if(S.mod===id||S.loading)return;
+  S.mod=id; S.lastContent="";
+  renderTopBC(); renderSidebar(); renderForm(); renderEmpty();
+}
+
+function renderForm(){
+  var fp=document.getElementById("formPanel");
+  if(!fp)return;
+  switch(S.mod){
+    case"payer":     fp.innerHTML=formPayer();break;
+    case"timely":    fp.innerHTML=formTimely();attachTimely();break;
+    case"appeal":    fp.innerHTML=formAppeal();break;
+    case"phone":     fp.innerHTML=formPhone();break;
+    case"docs":      fp.innerHTML=formDocs();break;
+    case"gi":        fp.innerHTML=formGI();break;
+    case"eob":       fp.innerHTML=formEOB();break;
+    case"secondary": fp.innerHTML=formSecondary();attachSecondary();break;
+    case"modifier":  fp.innerHTML=formModifier();break;
+    case"aging":     fp.innerHTML=formAging();break;
+    case"patterns":  fp.innerHTML=formPatterns();attachPatterns();break;
+    case"letters":   fp.innerHTML=formLetters();break;
+    case"arnotes":   fp.innerHTML=formARNotes();break;
+  }
+}
+
+// ═══════════════════════════════════════════
+// MODULE FORMS
+// ═══════════════════════════════════════════
+
+function formPayer(){
+  return fld("Payer",payerTypeahead('m_payer',''))+
+    fld("Category",'<select id="m_cat" class="nx-sel"><option value="">-- Select Category --</option>'+CATS.map(function(c){return'<option>'+esc(c)+'</option>';}).join('')+'</select>')+
+    fld("Specific Question (Optional)",'<input id="m_q" class="nx-inp" placeholder="e.g. Which CPT codes require auth?">')+
+    runBtn("&#128269; Get Expert Guidance","runPayer");
+}
+
+function formTimely(){
+  return fld("Date of Service",'<input id="dosDate" type="date" class="nx-inp">')+
+    '<div id="dayAlert"></div>'+
+    fld("Payer",payerTypeahead('m_payer',''))+
+    fld("Denial Code (if already denied)",'<select id="m_code" class="nx-sel">'+codeOpts('')+'</select>')+
+    runBtn("&#9201; Analyze Timely Filing","runTimely");
+}
+function attachTimely(){
+  var d=document.getElementById("dosDate");
+  if(d) d.addEventListener("change",function(){updateDayAlert(this.value);});
+}
+
+function formAppeal(){
+  return fld("Payer",payerTypeahead('m_payer',''))+
+    fld("Denial Code",'<select id="m_code" class="nx-sel">'+codeOpts('')+'</select>')+
+    '<div class="g2">'+
+    fld("Balance ($)",'<input id="m_bal" class="nx-inp" type="number" placeholder="e.g. 1250">')+
+    fld("Days to TFL",'<input id="m_days" class="nx-inp" type="number" placeholder="e.g. 45">')+
+    '</div>'+
+    fld("Additional Context",'<textarea id="m_notes" class="nx-ta" rows="3" placeholder="Auth status, prior appeal history, clinical notes..."></textarea>')+
+    runBtn("&#9878; Analyze Write-Off vs Appeal","runAppeal");
+}
+
+function formPhone(){
+  return fld("Payer",payerTypeahead('m_payer',''))+
+    fld("Denial Code / Issue",'<select id="m_code" class="nx-sel">'+codeOpts('')+'</select>')+
+    fld("Call Objective",'<select id="m_obj" class="nx-sel">'+PHONE_OBJS.map(function(o){return'<option>'+esc(o)+'</option>';}).join('')+'</select>')+
+    runBtn("&#128222; Generate Call Script","runPhone");
+}
+
+function formDocs(){
+  return fld("Payer",payerTypeahead('m_payer',''))+
+    fld("Denial Code",'<select id="m_code" class="nx-sel">'+codeOpts('')+'</select>')+
+    fld("CPT Code(s)",'<input id="m_cpt" class="nx-inp" placeholder="e.g. 45378, 45380">')+
+    runBtn("&#128203; Build Documentation Checklist","runDocs");
+}
+
+function formGI(){
+  return fld("GI Billing Topic",'<select id="m_topic" class="nx-sel"><option value="">-- Select Topic --</option>'+GI_TOPICS.map(function(t){return'<option>'+esc(t)+'</option>';}).join('')+'</select>')+
+    fld("Payer (Optional)",payerTypeahead('m_payer',''))+
+    fld("Clinical Scenario / Specific Question",'<textarea id="m_q" class="nx-ta" rows="5" placeholder="e.g. Screening colonoscopy, polyp removed, Medicare Advantage patient. Which codes, what modifiers, will they downgrade to diagnostic?"></textarea>')+
+    runBtn("&#128300; Get GI Expert Guidance","runGI");
+}
+
+function formEOB(){
+  return '<div class="info-box">Paste ERA/EOB line items — include CPT, billed, allowed, paid, and adjustment codes.</div>'+
+    fld("EOB / ERA Content",'<textarea id="m_eob" class="nx-ta" rows="9" placeholder="Example:\nCPT: 45378 | Billed: $1,200 | Allowed: $420 | Paid: $0\nAdj: CO-96 ($420), CO-97 ($780) | PR: $0\n\nCPT: 99213 | Billed: $280 | Allowed: $95 | Paid: $76\nAdj: CO-45 ($185) | PR: $19"></textarea>')+
+    runBtn("&#128196; Interpret EOB / ERA","runEOB");
+}
+
+function formSecondary(){
+  return fld("Primary Payer",payerTypeahead('m_pri',''))+
+    fld("Secondary Payer",payerTypeahead('m_sec',''))+
+    '<div class="g2">'+
+    fld("Primary Allowed ($)",'<input id="priAllowed" class="nx-inp" type="number" placeholder="e.g. 420.00">')+
+    fld("Primary Paid ($)",'<input id="priPaid" class="nx-inp" type="number" placeholder="e.g. 336.00">')+
+    '</div>'+
+    '<div id="prCalc" style="font-size:11px;color:var(--cyan);font-family:JetBrains Mono,monospace;min-height:16px;padding:2px 0;"></div>'+
+    runBtn("&#128260; Get Secondary Billing Guidance","runSecondary");
+}
+function attachSecondary(){
+  function upd(){
+    var a=parseFloat(gv("priAllowed")||0),p=parseFloat(gv("priPaid")||0);
+    var el=document.getElementById("prCalc");
+    if(el&&a>0) el.textContent="Patient Responsibility: $"+(a-p).toFixed(2);
+    else if(el) el.textContent="";
+  }
+  var a=document.getElementById("priAllowed"),p=document.getElementById("priPaid");
+  if(a) a.addEventListener("input",upd);
+  if(p) p.addEventListener("input",upd);
+}
+
+function formModifier(){
+  return fld("CPT Code(s)",'<input id="m_cpt" class="nx-inp" placeholder="e.g. 99213, 45378">')+
+    fld("Payer",payerTypeahead('m_payer',''))+
+    fld("Clinical Scenario",'<textarea id="m_scen" class="nx-ta" rows="6" placeholder="Describe in detail.\ne.g. Patient had E&M visit then same-day colonoscopy. Separate, significant problem addressed during E&M — hypertension follow-up. Procedure done by same physician."></textarea>')+
+    runBtn("&#127807; Advise on Modifiers","runModifier");
+}
+
+function formAging(){
+  return '<div class="info-box">One claim per line:<br><strong style="color:var(--cyan)">PAYER | DOS | AMOUNT | DENIAL | DAYS_IN_AR</strong></div>'+
+    fld("Claims List",'<textarea id="m_aging" class="nx-ta" rows="10" placeholder="Aetna | 2025-01-15 | $2,400 | CO-97 | 95\nCigna | 2025-02-01 | $850 | CO-29 | 78\nMedicare | 2024-12-10 | $4,200 | CO-50 | 135\nUHC | 2025-01-20 | $1,100 | CO-16 | 88\nHumana | 2025-03-05 | $3,600 | CO-96 | 54"></textarea>')+
+    runBtn("&#128202; Prioritize AR Queue","runAging");
+}
+
+function formPatterns(){
+  var counts={};
+  for(var i=0;i<S.denialLog.length;i++){
+    var e=S.denialLog[i];
+    var k=e.payer+" | "+e.code;
+    counts[k]=(counts[k]||0)+1;
+  }
+  var keys=Object.keys(counts);
+  var sorted=[];
+  for(var j=0;j<keys.length;j++) sorted.push([keys[j],counts[keys[j]]]);
+  sorted.sort(function(a,b){return b[1]-a[1];});
+
+  var logHTML="";
+  if(S.denialLog.length>0){
+    logHTML='<div style="border-top:1px solid rgba(0,229,255,0.07);padding-top:9px;">';
+    logHTML+='<div class="flbl">PATTERN SUMMARY ('+S.denialLog.length+' entries)</div>';
+    for(var k=0;k<sorted.length;k++){
+      var cnt=sorted[k][1];
+      var col=cnt>=3?"var(--red)":cnt>=2?"var(--amber)":"var(--green)";
+      logHTML+='<div class="log-row"><span style="color:var(--tx2)">'+esc(sorted[k][0])+'</span><span class="cnt-badge" style="background:'+col+'22;color:'+col+';border:1px solid '+col+'44">'+cnt+'x</span></div>';
+    }
+    logHTML+='</div>';
+    logHTML+=runBtn("&#128269; Analyze Patterns with AI","runPatterns");
+    logHTML+='<button id="clearLogBtn" class="sec-btn">&#10005; Clear All Entries</button>';
+  }
+
+  return '<div class="flbl">Log a Denial</div>'+
+    fld("Payer",payerTypeahead('m_lp',''))+
+    fld("Denial Code",'<select id="m_lc" class="nx-sel">'+codeOpts('')+'</select>')+
+    fld("CPT Code (Optional)",'<input id="m_lcpt" class="nx-inp" placeholder="e.g. 45378">')+
+    '<button id="addLogBtn" class="sec-btn" style="margin-top:0">+ Log This Denial</button>'+
+    (S.denialLog.length===0?'<div style="color:var(--tx3);font-size:11px;text-align:center;padding:14px 0;">No denials logged yet.<br>Start logging to track patterns.</div>':logHTML);
+}
+function attachPatterns(){
+  var ab=document.getElementById("addLogBtn");
+  if(ab) ab.onclick=addDenialLog;
+  var cb=document.getElementById("clearLogBtn");
+  if(cb) cb.onclick=function(){S.denialLog=[];renderForm();renderEmpty();};
+}
+
+function formLetters(){
+  return fld("Letter Type",'<select id="m_ltype" class="nx-sel">'+LETTER_TYPES.map(function(t){return'<option>'+esc(t)+'</option>';}).join('')+'</select>')+
+    fld("Payer",payerTypeahead('m_payer',''))+
+    fld("Denial Code",'<select id="m_code" class="nx-sel">'+codeOpts('')+'</select>')+
+    '<div class="g2">'+
+    fld("Date of Service",'<input id="m_dos" type="date" class="nx-inp">')+
+    fld("Billed Amount ($)",'<input id="m_bal" class="nx-inp" type="number" placeholder="e.g. 1200">')+
+    '</div>'+
+    fld("CPT Code(s)",'<input id="m_cpt" class="nx-inp" placeholder="e.g. 45378, 45380">')+
+    fld("Diagnosis Code(s)",'<input id="m_dx" class="nx-inp" placeholder="e.g. K92.1, Z12.11">')+
+    runBtn("&#9993; Generate Letter","runLetters");
+}
+
+// ═══════════════════════════════════════════
+// DAY ALERT
+// ═══════════════════════════════════════════
+
+function updateDayAlert(ds){
+  var el=document.getElementById("dayAlert");
+  if(!el||!ds){if(el)el.innerHTML="";return;}
+  var days=daysSince(ds);
+  if(days===null){el.innerHTML="";return;}
+  var color=days>300?"var(--red)":days>180?"var(--amber)":"var(--green)";
+  var msg=days>365?"CRITICAL: past most TFL windows":days>270?"WARNING: approaching limits":"Within safe range for most payers";
+  el.innerHTML='<div class="day-alert" style="background:'+color+'18;border:1px solid '+color+'44;margin-top:-2px;"><span style="color:'+color+';font-weight:700;font-family:JetBrains Mono,monospace">'+days+' days</span><span style="color:var(--tx3);font-size:11px"> since DOS — '+msg+'</span></div>';
+}
+
+// ═══════════════════════════════════════════
+// SUBMIT HANDLERS
+// ═══════════════════════════════════════════
+
+function runPayer(){
+  var payer=gv("m_payer"),cat=gv("m_cat"),q=gv("m_q");
+  if(!payer||!cat){alert("Please select a payer and category.");return;}
+  callAI("Expert guidance on "+payer+" — Category: "+cat+(q?". Specific question: "+q:"")+".\n\nProvide comprehensive expert guidance covering:\n1. Payer-specific rules and policies for "+cat+" at "+payer+"\n2. Timely filing limits for "+payer+"\n3. Portal name, URL, and direct contact numbers\n4. Escalation paths and who to contact\n5. Common pitfalls and how to avoid them\n6. Step-by-step actionable next steps specific to "+payer);
+}
+
+function runTimely(){
+  var payer=gv("m_payer"),dos=gv("dosDate"),code=gv("m_code");
+  if(!payer){alert("Please select a payer.");return;}
+  if(!dos){alert("Please enter a Date of Service.");return;}
+  var days=daysSince(dos);
+  callAI("Timely Filing Analysis:\n- Payer: "+payer+"\n- Date of Service: "+dos+" ("+days+" days ago)\n- Denial Code: "+(code||"Not yet denied")+"\n\nProvide:\n1. Exact timely filing deadlines for "+payer+" — initial submission, corrected claims, and appeal TFLs\n2. Exact days remaining before each deadline\n3. All applicable TFL exceptions (COB, retroactive eligibility, late auth, clearinghouse proof, disaster)\n4. Exact documentation to prove timely filing (clearinghouse confirmation reports, transmission logs, etc.)\n5. Success probability and strength of TFL exception argument\n6. Step-by-step action plan with urgency rating\n7. State prompt pay law implications if applicable");
+}
+
+function runAppeal(){
+  var payer=gv("m_payer"),code=gv("m_code"),bal=gv("m_bal"),days=gv("m_days"),notes=gv("m_notes");
+  if(!payer||!code){alert("Please select a payer and denial code.");return;}
+  callAI("Write-Off vs Appeal Decision Analysis:\n- Payer: "+payer+"\n- Denial Code: "+code+"\n- Balance: $"+bal+"\n- Days remaining to TFL deadline: "+days+"\n- Context: "+notes+"\n\nProvide:\n1. RECOMMENDATION — Appeal / Rebill / Adjust / Write-Off — with confidence percentage\n2. Cost-benefit analysis: time investment vs. recovery probability\n3. If appealing: best strategy for "+payer+" and estimated overturn probability\n4. If writing off: correct adjustment code and required documentation\n5. Priority level (URGENT / MODERATE / LOW) with reasoning\n6. Exact next 3 steps to take today\n7. Any regulatory basis or payer-specific precedent that strengthens the position");
+}
+
+function runPhone(){
+  var payer=gv("m_payer"),code=gv("m_code"),obj=gv("m_obj");
+  if(!payer||!obj){alert("Please select a payer and call objective.");return;}
+  callAI("Generate a complete professional payer call script:\n- Payer: "+payer+"\n- Denial Code / Issue: "+(code||"N/A")+"\n- Call Objective: "+obj+"\n\nWrite a full usable script including:\n1. Opening statement — credentials, who you are, purpose of call\n2. Exact questions to ask with documentation space [WRITE ANSWER HERE]\n3. Key regulatory talking points and arguments specific to "+payer+"\n4. What screens and records to have open before dialing\n5. Escalation trigger phrases — exact words to use to reach a supervisor\n6. Closing and confirmation steps — what to get in writing\n7. Post-call documentation checklist for the practice management system\nFormat as a readable script with [PAYER RESPONSE: ___] markers throughout.");
+}
+
+function runDocs(){
+  var payer=gv("m_payer"),code=gv("m_code"),cpt=gv("m_cpt");
+  if(!payer||!code){alert("Please select a payer and denial code.");return;}
+  callAI("Documentation Checklist for Appeal / Resubmission:\n- Payer: "+payer+"\n- Denial Code: "+code+"\n- CPT Code(s): "+(cpt||"Not specified")+"\n\nCreate a specific, complete checklist listing EXACTLY:\n1. Clinical records required — which specific note types, what dates, and what must be documented within each\n2. Administrative documents — auth letters, referrals, eligibility confirmations, LOA\n3. Coding support documents — op reports, pathology reports, lab results, H&P\n4. "+payer+"-specific forms or cover sheets\n5. How to organize and label the submission packet (page order, tabs, index sheet)\n6. What NOT to include (content that could hurt the appeal)\n7. Preferred submission method for "+payer+" with portal URL, fax number, and mailing address");
+}
+
+function runGI(){
+  var topic=gv("m_topic"),payer=gv("m_payer"),q=gv("m_q");
+  if(!topic&&!q){alert("Please select a GI topic or describe a scenario.");return;}
+  callAI("GI Specialty Billing Expert Guidance:\n- Topic: "+(topic||"See scenario below")+"\n- Payer: "+(payer||"General / All Payers")+"\n- Scenario: "+(q||"General guidance requested")+"\n\nProvide expert GI-specific guidance:\n1. Correct CPT codes and modifiers for this exact scenario\n2. Required ICD-10 diagnosis codes and medical necessity linkage\n3. Payer-specific rules for "+(payer||"major commercial and Medicare payers")+"\n4. Common denial reasons for this scenario and prevention tips\n5. Required documentation — what must appear in the procedure note\n6. Billing sequence and claim submission tips\n7. ACA/CMS special rules (colonoscopy downgrade, Modifier -PT, NCCI bundles, MUE limits)\n8. Coding compliance risks to be aware of");
+}
+
+function runEOB(){
+  var eob=gv("m_eob");
+  if(!eob){alert("Please paste your EOB/ERA content.");return;}
+  callAI("Interpret this EOB/ERA remittance completely:\n\n"+eob+"\n\nFor EACH line item:\n1. Plain-English explanation of every adjustment and remark code\n2. Classification: contractual adjustment vs patient responsibility vs potential payer error\n3. Any underpayment or processing error identified\n4. Required action: appeal / bill patient / adjust / correct and resubmit\n5. Priority level (URGENT / MODERATE / INFORMATIONAL)\n\nThen provide:\n- Overall remittance summary\n- Total actionable dollars vs write-off amounts\n- Prioritized action list most important first\n- Any systematic billing or coding issues identified from this ERA");
+}
+
+function runSecondary(){
+  var pri=gv("m_pri"),sec=gv("m_sec"),allowed=gv("priAllowed"),paid=gv("priPaid");
+  if(!pri||!sec){alert("Please select both primary and secondary payers.");return;}
+  var pr=(parseFloat(allowed||0)-parseFloat(paid||0)).toFixed(2);
+  callAI("Secondary Billing Guidance:\n- Primary Payer: "+pri+"\n- Secondary Payer: "+sec+"\n- Primary Allowed: $"+allowed+"\n- Primary Payment: $"+paid+"\n- Patient Responsibility from Primary: $"+pr+"\n\nProvide:\n1. Will this crossover automatically or must we bill manually? Why?\n2. CAS segments to include — exact CARC codes and dollar amounts for each\n3. COB fields to populate on the secondary claim (Box 11, MSP, etc.)\n4. What the secondary should pay under standard COB rules\n5. Common errors for "+pri+" / "+sec+" combination billing\n6. Secondary timely filing deadline for "+sec+"\n7. Step-by-step submission instructions\n8. What to do if secondary denies with CO-23 or OA-23");
+}
+
+function runModifier(){
+  var cpt=gv("m_cpt"),payer=gv("m_payer"),scen=gv("m_scen");
+  if(!cpt||!scen){alert("Please enter CPT codes and describe the clinical scenario.");return;}
+  callAI("Modifier Selection Analysis:\n- CPT Code(s): "+cpt+"\n- Payer: "+(payer||"General")+"\n- Clinical Scenario: "+scen+"\n\nDetermine:\n1. Correct modifier(s) to append — all applicable (25, 59, XU, XS, XP, XE, 51, 91, PT, 76, 77, 22, 52, 53, 33, etc.)\n2. Why each modifier IS appropriate — and why others are NOT\n3. NCCI edit implications — Column 1/2 edit? MUE? Can modifier override it?\n4. Payer-specific modifier acceptance rules for "+(payer||"this scenario")+"\n5. Documentation requirements to support each modifier\n6. Denial risk if incorrect modifier applied\n7. Correct claim line billing sequence\n8. Compliance risks and audit exposure");
+}
+
+function runAging(){
+  var data=gv("m_aging");
+  if(!data){alert("Please enter your claims data.");return;}
+  callAI("Prioritize this AR work queue for maximum revenue recovery:\n\n"+data+"\n\nFor EACH claim provide: Priority Score (1-10), TFL Risk (HIGH/MED/LOW), Recovery Likelihood (%), Recommended Action, Estimated Time to Work.\n\nThen provide:\n1. PRIORITIZED WORK ORDER — which to work first and exactly why\n2. Total dollars at risk across all claims\n3. Which claims to call/escalate today — do not delay\n4. Any that should be written off immediately (and correct adjustment code)\n5. The 3 highest-ROI actions to take this week\n6. Any payer patterns (same payer denying same way = systemic issue to flag)");
+}
+
+function runPatterns(){
+  if(S.denialLog.length===0){alert("No denials logged yet.");return;}
+  var counts={};
+  for(var i=0;i<S.denialLog.length;i++){
+    var e=S.denialLog[i];
+    var k=e.payer+" | "+e.code+(e.cpt?" | CPT: "+e.cpt:"");
+    counts[k]=(counts[k]||0)+1;
+  }
+  var keys=Object.keys(counts);
+  var sorted=[];
+  for(var j=0;j<keys.length;j++) sorted.push(keys[j]+": "+counts[keys[j]]+" occurrences");
+  sorted.sort();
+  callAI("Analyze these denial patterns and identify systemic issues:\n\n"+sorted.join("\n")+"\n\nFull log detail:\n"+JSON.stringify(S.denialLog)+"\n\nFor each identified pattern:\n1. Root cause analysis — front-end, coding, clinical, or payer-side issue?\n2. Is this systemic or a one-off claim issue?\n3. Specific corrective action — who is responsible and what exactly changes\n4. KPI or metric to track improvement\n\nAlso:\n- Flag any payer-specific systemic problems\n- Identify patterns that suggest coding or compliance risk\n- Prioritize which patterns to fix first ranked by revenue impact");
+}
+
+function runLetters(){
+  var type=gv("m_ltype"),payer=gv("m_payer"),code=gv("m_code"),dos=gv("m_dos"),bal=gv("m_bal"),cpt=gv("m_cpt"),dx=gv("m_dx");
+  if(!payer){alert("Please select a payer.");return;}
+  S.lastLetterPayer=payer;
+  callAI("Generate a complete, professional "+type+" — do NOT truncate or summarize any section. Write every section in full from first word to final signature.\n\nClaim Details:\n- Payer: "+payer+"\n- Denial Code: "+(code||"N/A")+"\n- Date of Service: "+(dos||"N/A")+"\n- CPT Code(s): "+(cpt||"N/A")+"\n- Billed Amount: $"+(bal||"N/A")+"\n- Diagnosis: "+(dx||"N/A")+"\n\nUse [BRACKET PLACEHOLDERS] for ALL PHI: [PATIENT NAME], [DATE OF BIRTH], [MEMBER ID], [CLAIM NUMBER], [NPI], [PRACTICE NAME], [PRACTICE ADDRESS], [PHYSICIAN NAME], [TODAY'S DATE], [SIGNATURE].\n\nInclude: letter header, date line, RE: line with bracketed claim details, strong opening paragraph citing the specific denial, body with regulatory citations (CMS, state prompt pay law, contract language as applicable), clear demand or request, supporting arguments with specific policy references, professional closing, and complete signature block.\n\nFor a "+type+" include all elements specific to this letter type including any statutory deadlines, appeal rights language, or proof of timely filing language as appropriate.");
+}
+
+// ═══════════════════════════════════════════
+// AR NOTES GENERATOR
+// ═══════════════════════════════════════════
+
+var AR_ACTIONS = [
+  "Called payer — spoke with representative",
+  "Called payer — IVR / automated system only",
+  "Called payer — escalated to supervisor",
+  "Called payer — peer-to-peer review requested",
+  "Checked payer portal — status updated",
+  "Checked payer portal — no update",
+  "Submitted appeal — standard",
+  "Submitted appeal — expedited / urgent",
+  "Resubmitted claim — corrected",
+  "Resubmitted claim — original",
+  "Sent additional documentation",
+  "Requested authorization retro / prospective",
+  "Contacted provider relations",
+  "Filed a grievance / complaint",
+  "Wrote off — contractual adjustment",
+  "Transferred to patient collections",
+  "Pending — awaiting payer response",
+  "Claim resolved — paid in full",
+  "Claim resolved — partial payment accepted"
+];
+
+var AR_OUTCOMES = [
+  "Claim is processing — no further action needed now",
+  "Claim pending — needs follow-up",
+  "Denied — will appeal",
+  "Denied — writing off",
+  "Underpaid — escalating",
+  "Auth approved — resubmitting",
+  "Auth denied — peer-to-peer requested",
+  "Reprocessing requested — await ERA",
+  "Corrected claim accepted — await payment",
+  "Escalated to supervisor / provider relations",
+  "Resolved — payment posted",
+  "Other — see notes"
+];
+
+function formARNotes(){
+  return '<div class="info-box" style="margin-bottom:2px">Fill in what happened on this account. AI will generate professional AR documentation.</div>'+
+    '<div class="g2">'+
+    fld("Date of Service",'<input id="an_dos" type="date" class="nx-inp">')+
+    fld("Work Date",'<input id="an_wdate" type="date" class="nx-inp">')+
+    '</div>'+
+    fld("Payer",payerTypeahead('an_payer',''))+
+    '<div class="g2">'+
+    fld("Claim / Account #",'<input id="an_claim" class="nx-inp" placeholder="e.g. 12345678">')+
+    fld("Balance ($)",'<input id="an_bal" class="nx-inp" type="number" placeholder="e.g. 1450">')+
+    '</div>'+
+    '<div class="g2">'+
+    fld("CPT Code(s)",'<input id="an_cpt" class="nx-inp" placeholder="e.g. 45378">')+
+    fld("Denial Code",'<select id="an_code" class="nx-sel">'+codeOpts('')+'</select>')+
+    '</div>'+
+    fld("Action Taken",'<select id="an_action" class="nx-sel"><option value="">-- Select Action --</option>'+AR_ACTIONS.map(function(a){return'<option>'+esc(a)+'</option>';}).join('')+'</select>')+
+    fld("Reference / Call Confirmation #",'<input id="an_ref" class="nx-inp" placeholder="e.g. REF#2025-884712 (leave blank if N/A)">')+
+    fld("Representative Name (if called)",'<input id="an_rep" class="nx-inp" placeholder="e.g. Jessica, Badge #4421">')+
+    fld("What payer said / portal showed",'<textarea id="an_info" class="nx-ta" rows="4" placeholder="e.g. Rep stated claim is pending medical review. Expected processing in 10-15 business days. Auth on file confirmed. Suggested resubmit with op report if denied."></textarea>')+
+    fld("Outcome / Next Status",'<select id="an_outcome" class="nx-sel"><option value="">-- Select Outcome --</option>'+AR_OUTCOMES.map(function(o){return'<option>'+esc(o)+'</option>';}).join('')+'</select>')+
+    '<div class="g2">'+
+    fld("Follow-Up Date",'<input id="an_fu" type="date" class="nx-inp">')+
+    fld("Follow-Up Action",'<input id="an_fuact" class="nx-inp" placeholder="e.g. Check portal for ERA">')+
+    '</div>'+
+    fld("Additional Notes",'<textarea id="an_extra" class="nx-ta" rows="2" placeholder="Anything else relevant (e.g. COB issue, corrected claim sent, auth expired, etc.)"></textarea>')+
+    runBtn("&#128196; Generate AR Note","runARNotes")+
+    '<button class="sec-btn" style="margin-top:6px" onclick="resetARNotes()">&#10005; Clear &amp; Start New Account</button>';
+}
+
+function resetARNotes(){
+  var fields=["an_dos","an_wdate","an_claim","an_bal","an_cpt","an_ref","an_rep","an_info","an_fu","an_fuact","an_extra"];
+  for(var i=0;i<fields.length;i++){var el=document.getElementById(fields[i]);if(el)el.value="";}
+  var sels=["an_code","an_action","an_outcome"];
+  for(var j=0;j<sels.length;j++){var sl=document.getElementById(sels[j]);if(sl)sl.selectedIndex=0;}
+  // reset payer typeahead
+  var pa=document.getElementById("an_payer");if(pa)pa.value="";
+  var pd=document.getElementById("tad_an_payer");if(pd){pd.innerHTML="";pd.style.display="none";}
+  renderEmpty();
+}
+
+function runARNotes(){
+  var payer=gv("an_payer"),dos=gv("an_dos"),wdate=gv("an_wdate"),claim=gv("an_claim");
+  var bal=gv("an_bal"),cpt=gv("an_cpt"),code=gv("an_code"),action=gv("an_action");
+  var ref=gv("an_ref"),rep=gv("an_rep"),info=gv("an_info"),outcome=gv("an_outcome");
+  var fu=gv("an_fu"),fuact=gv("an_fuact"),extra=gv("an_extra");
+  if(!payer){alert("Please enter a payer.");return;}
+  if(!action){alert("Please select the action taken.");return;}
+  if(!info){alert("Please describe what the payer said or what the portal showed.");return;}
+  callAI(
+    "Generate a professional AR (Accounts Receivable) work note for documentation in a practice management system. "+
+    "This note must be written in concise, professional AR specialist language — past tense, factual, no fluff. "+
+    "Format exactly as an AR specialist would document in AdvancedMD, athenahealth, Kareo, or similar PMS.\n\n"+
+    "ACCOUNT DETAILS:\n"+
+    "- Payer: "+payer+"\n"+
+    "- Date of Service: "+(dos||"N/A")+"\n"+
+    "- Work Date: "+(wdate||new Date().toLocaleDateString())+"\n"+
+    "- Claim / Account #: "+(claim||"N/A")+"\n"+
+    "- Balance: $"+(bal||"N/A")+"\n"+
+    "- CPT Code(s): "+(cpt||"N/A")+"\n"+
+    "- Denial Code: "+(code||"N/A")+"\n\n"+
+    "ACTION TAKEN:\n- "+action+"\n"+
+    (ref?"- Reference / Confirmation #: "+ref+"\n":"")+
+    (rep?"- Representative: "+rep+"\n":"")+"\n"+
+    "PAYER RESPONSE / PORTAL INFO:\n"+info+"\n\n"+
+    "OUTCOME: "+(outcome||"See notes")+"\n"+
+    (fu?"FOLLOW-UP DATE: "+fu+(fuact?" — Action: "+fuact:"")+"\n":"")+
+    (extra?"ADDITIONAL NOTES: "+extra+"\n":"")+
+    "\nGenerate:\n"+
+    "1. A PROFESSIONAL AR WORK NOTE — ready to paste directly into a PMS. Use the format:\n"+
+    "   [DATE] | [PAYER] | [ACTION] — [what happened] — [outcome] — F/U: [date/action]\n"+
+    "   Then 2–4 sentences of full documentation detail.\n\n"+
+    "2. NEXT ACTION RECOMMENDATION — what should the AR specialist do next and by when, with exact steps.\n\n"+
+    "3. RISK FLAG — if there are any timely filing, appeal deadline, or compliance risks based on the info provided, flag them with urgency level.\n\n"+
+    "4. DOCUMENTATION TIP — any specific documentation that should be attached or saved with this note."
+  );
+}
+
+function addDenialLog(){
+  var p=gv("m_lp"),c=gv("m_lc"),cpt=gv("m_lcpt");
+  if(!p||!c){alert("Please select a payer and denial code.");return;}
+  S.denialLog.push({payer:p,code:c,cpt:cpt,date:new Date().toLocaleDateString()});
+  renderForm();
+  attachPatterns();
+}
+
+// ═══════════════════════════════════════════
+// DOCX DOWNLOAD
+// ═══════════════════════════════════════════
+
+function downloadDocx(){
+  if(!S.lastContent){alert("No letter content to download.");return;}
+  var D=window.docx;
+  if(!D){alert("DOCX library not loaded. Please refresh and try again.");return;}
+  var tmp=document.createElement("div");
+  tmp.innerHTML=S.lastContent;
+  var fullText=tmp.innerText||tmp.textContent||"";
+  var lines=fullText.split("\n");
+  var Paragraph=D.Paragraph,TextRun=D.TextRun,BorderStyle=D.BorderStyle,AlignmentType=D.AlignmentType,Document=D.Document,Packer=D.Packer;
+  var children=[];
+  children.push(new Paragraph({children:[new TextRun({text:"INSURANCE LETTER — PAYERIQ PRO",bold:true,size:28,color:"1F4E79",font:"Arial"})],alignment:AlignmentType.CENTER,spacing:{after:80},border:{bottom:{style:BorderStyle.SINGLE,size:6,color:"1F4E79",space:4}}}));
+  children.push(new Paragraph({children:[new TextRun({text:"Payer: "+(S.lastLetterPayer||"")+" — Generated by PayerIQ Pro",size:18,color:"595959",font:"Arial",italics:true})],alignment:AlignmentType.CENTER,spacing:{after:220}}));
+  for(var i=0;i<lines.length;i++){
+    var line=lines[i];var trimmed=line.trim();
+    if(!trimmed){children.push(new Paragraph({children:[],spacing:{after:60}}));continue;}
+    if(/^-{3,}/.test(trimmed)){children.push(new Paragraph({children:[new TextRun({text:trimmed.replace(/-/g,"").trim(),bold:true,size:22,color:"2E75B6",font:"Arial"})],spacing:{before:260,after:100},border:{bottom:{style:BorderStyle.SINGLE,size:4,color:"2E75B6",space:3}}}));continue;}
+    if(/^RE:/i.test(trimmed)){children.push(new Paragraph({children:[new TextRun({text:trimmed,bold:true,font:"Arial"})],spacing:{after:100}}));continue;}
+    if(trimmed.indexOf("[")>=0&&trimmed.indexOf("]")>=0){
+      var segs=trimmed.split(/(\[[^\]]+\])/g);
+      children.push(new Paragraph({children:segs.map(function(seg){return(seg.charAt(0)==="["&&seg.charAt(seg.length-1)==="]")?new TextRun({text:seg,bold:true,color:"C55A11",font:"Arial"}):new TextRun({text:seg,font:"Arial"});}),spacing:{after:80}}));
+      continue;
+    }
+    children.push(new Paragraph({children:[new TextRun({text:trimmed,font:"Arial"})],spacing:{after:80}}));
+  }
+  var doc=new Document({styles:{default:{document:{run:{font:"Arial",size:24}}}},sections:[{properties:{page:{size:{width:12240,height:15840},margin:{top:1440,right:1440,bottom:1440,left:1440}}},children:children}]});
+  Packer.toBlob(doc).then(function(blob){
+    var url=URL.createObjectURL(blob);
+    var a=document.createElement("a");
+    a.href=url;
+    a.download="Letter_"+(S.lastLetterPayer||"Payer").replace(/[^a-zA-Z0-9]/g,"_")+".docx";
+    document.body.appendChild(a);a.click();document.body.removeChild(a);URL.revokeObjectURL(url);
+  }).catch(function(err){
+    console.error("DOCX error:",err);
+    alert("Download failed. You can copy the letter text from the response panel.");
+  });
+}
+
+// ═══════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════
+
+function init(){
+  renderTopBC();
+  renderSidebar();
+  renderForm();
+  renderEmpty();
+}
+
+init();
+</script>
+</body>
+</html>
