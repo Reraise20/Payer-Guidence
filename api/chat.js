@@ -137,7 +137,14 @@ async function callGeminiGrounded(system, messages) {
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: buildGroundedSystem(system) }] },
       contents: toGeminiContents(messages),
-      tools: [{ googleSearch: {} }],
+      tools: [{
+  googleSearchRetrieval: {
+    dynamicRetrievalConfig: {
+      mode: "MODE_DYNAMIC",
+      dynamicThreshold: 0.3
+    }
+  }
+}],
       generationConfig: { maxOutputTokens: 3000 }
     })
   }), 22000);
