@@ -140,7 +140,7 @@ async function callGeminiGrounded(system, messages) {
       tools: [{ googleSearch: {} }],
       generationConfig: { maxOutputTokens: 3000 }
     })
-  }), 22000);
+  }), 55000);
 
   const data = await r.json();
   if (!r.ok) throw new Error(`Gemini ${r.status}: ${JSON.stringify(data).slice(0,200)}`);
