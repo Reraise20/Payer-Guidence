@@ -6,7 +6,7 @@
 // - Analytical modules: no search, but strict "do not fabricate" prompt
 // - Claude: manual backup ONLY (useBackup: true)
 
-const DEFAULT_MODEL = process.env.GEMINI_MODEL || "gemini-2.0-flash";
+const DEFAULT_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash-lite";
 const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/${DEFAULT_MODEL}:generateContent`;
 const CLAUDE_API_URL = "https://api.anthropic.com/v1/messages";
 const CACHE_TTL_MS = 60 * 60 * 1000;
