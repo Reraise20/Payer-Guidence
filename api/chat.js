@@ -189,9 +189,8 @@ async function callGeminiGrounded(system, messages) {
   const text = extractText(data);
   if (!text) throw new Error("Gemini returned empty response");
 
-  const sources = filterTrustedSources(extractSources(data));
-
-  // STRICT GROUNDING: if zero sources returned for a fact-dependent module,
+  const sources = extractSources(data);
+ // STRICT GROUNDING: if zero sources returned for a fact-dependent module,
   // we cannot trust the response — tell the user to retry rather than show
   // potentially hallucinated payer data
   if (sources.length === 0) {
