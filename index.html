@@ -3509,10 +3509,17 @@ function parseProviderName(raw){
   // Strip prefix titles
   s = s.replace(/^(Dr|Doctor|Mr|Mrs|Ms|Miss|Prof|Professor)\.?\s+/i, "").trim();
   // Strip trailing credentials/suffixes — loop to handle "Smith MD, FACS, Jr"
-  var creds = /(,?\s*)(MD|DO|NP|PA|PA-C|FNP|FNP-C|DNP|CRNA|RN|LPN|PT|OT|DPT|PharmD|PhD|MSN|MA|MS|MPH|MBA|FACS|FACP|FACOG|FAAP|FAAFP|JD|Esq|Jr|Sr|II|III|IV|V)\.?$/i;
+  var creds = /([,\s]+)(MD|DO|NP|PA|PA-C|FNP|FNP-C|DNP|CRNA|CNM|CNS|LPC|LCSW|LMFT|PsyD|DDS|DMD|DPM|OD|DC|RN|LPN|PT|OT|DPT|PharmD|PhD|MSN|MA|MS|MPH|MBA|FACS|FACP|FACOG|FAAP|FAAFP|JD|Esq|Jr|Sr|II|III|IV|V)\.?$/i;
   var prev;
   do { prev = s; s = s.replace(creds, "").trim(); } while(s !== prev && s.length);
   s = s.replace(/,\s*$/, "").trim();
+  // "Last, First Middle"
+  var comma = s.split(",").map(function(x){ return x.trim(); }).filter(Boolean);
+  if(comma.length > 1){
+    var given = comma.slice(1).join(" ").split(/\s+/);
+    return { first: given[0], middle: given.slice(1).join(" "), last: comma[0], comma: true };
+  }
+  s = comma[0] || "";
   var parts = s.split(/\s+/).filter(Boolean);
   if(parts.length === 0) return null;
   if(parts.length === 1) return { first: "", last: parts[0], middle: "" };
@@ -3556,16 +3563,48 @@ function classifyCmsResult(result){
 
 // Build the "Federal Enrollment" block from CMS lookup results.
 // Renders directly — no AI guessing. Shown below the NPPES identity card.
-function renderFederalEnrollSection(orderRefer, optOut, npi){
+// CMS's revalidation list carries enrolled Medicare providers, so it says more
+// about enrollment than the Order & Referring file does.
+function medicareEnrollHtml(enrolled){
+  if(enrolled.status === "found"){
+    var e = enrolled.record || {};
+    return '<div class="tbox" style="margin:0 0 8px;"><strong>&#127973; Medicare enrollment &mdash; &#9989; RECORD FOUND</strong><br>CMS\'s revalidation list shows an enrollment' +
+      (e["Enrollment Specialty"] ? ' as ' + esc(e["Enrollment Specialty"]) : '') + (e["Enrollment State Code"] ? ' in ' + esc(e["Enrollment State Code"]) : '') + '.</div>';
+  }
+  if(enrolled.status === "not_found")
+    return '<div class="wbox" style="margin:0 0 8px;"><strong>&#127973; Medicare enrollment &mdash; &#9888; NO RECORD FOUND</strong><br>This NPI is not in CMS\'s revalidation list. New or pending enrollments may not appear yet, so confirm in PECOS or with the Medicare contractor.</div>';
+  return '<div class="wbox" style="margin:0 0 8px;"><strong>&#127973; Medicare enrollment &mdash; &#9888; LOOKUP UNAVAILABLE</strong><br>Could not read the CMS list. Confirm in PECOS.</div>';
+}
+
+// The tool has no OIG or SAM data source, so it must not report a result.
+function exclusionCheckHtml(){
+  return '<div class="wbox" style="margin:0 0 14px;"><strong>&#128270; OIG / SAM exclusions &mdash; NOT CHECKED BY THIS TOOL</strong><br>Search the provider yourself: ' +
+    '<a href="https://exclusions.oig.hhs.gov/" target="_blank" rel="noopener" style="color:var(--cyan)">OIG exclusions</a> · ' +
+    '<a href="https://sam.gov/" target="_blank" rel="noopener" style="color:var(--cyan)">SAM.gov</a></div>';
+}
+
+// The Order & Referring file has a separate Y/N per service type; being listed
+// does not mean the provider can order all of them.
+function orderReferScope(rec){
+  var yes = [], no = [];
+  [["PARTB","Part B (lab, imaging)"],["DME","DME"],["HHA","home health"],["PMD","power mobility devices"],["HOSPICE","hospice"]].forEach(function(x){
+    var v = String((rec||{})[x[0]]||"").trim().toUpperCase();
+    if(v === "Y") yes.push(x[1]); else if(v === "N") no.push(x[1]);
+  });
+  return {yes: yes.join(", ") || "none shown", no: no.join(", ")};
+}
+
+function renderFederalEnrollSection(orderRefer, optOut, npi, enrolled){
   // ── Order & Referring eligibility ────────────────────────────────────────
   var orBlock;
   if(orderRefer.status === "found"){
     var rec = orderRefer.record || {};
     var nm = [rec.FIRST_NAME, rec.LAST_NAME].filter(Boolean).join(" ");
     orBlock = '<div class="tbox" style="margin:0 0 8px;">' +
-      '<strong>&#128203; PECOS Order &amp; Referring &mdash; &#9989; ELIGIBLE</strong><br>' +
+      '<strong>&#128203; PECOS Order &amp; Referring &mdash; &#9989; LISTED</strong><br>' +
       (nm ? esc(nm) + ' is listed in CMS\'s current Order &amp; Referring file. ' : '') +
-      'Provider has an active Medicare PECOS enrollment record and is eligible to order/refer Part B services (clinical lab, imaging, DME, home health).' +
+      '<strong>Can order/refer:</strong> ' + esc(orderReferScope(rec).yes) + '.' +
+      (orderReferScope(rec).no ? '<br><strong>Cannot order/refer:</strong> ' + esc(orderReferScope(rec).no) + '.' : '') +
     '</div>';
   } else if(orderRefer.status === "not_found"){
     orBlock = '<div class="dbox" style="margin:0 0 8px;">' +
@@ -3607,19 +3646,28 @@ function renderFederalEnrollSection(orderRefer, optOut, npi){
 
   return '<div style="margin-top:14px;background:linear-gradient(135deg,rgba(0,229,255,0.05),rgba(124,58,237,0.025));border:1px solid rgba(0,229,255,0.2);border-radius:10px;padding:14px;">' +
     '<div style="font-family:JetBrains Mono,monospace;font-size:9px;color:var(--cyan);letter-spacing:1.5px;margin-bottom:10px;">&#127963;&#65039; CMS FEDERAL ENROLLMENT &mdash; LIVE LOOKUP (data.cms.gov)</div>' +
-    orBlock + ooBlock +
+    medicareEnrollHtml(enrolled) + orBlock + ooBlock +
   '</div>';
 }
 
 // Generate concise text summary for the AI prompt so it does not re-search
 // facts that came back from the direct CMS APIs.
-function summarizeFederalEnroll(orderRefer, optOut){
+function summarizeFederalEnroll(orderRefer, optOut, enrolled){
   var lines = ["CMS FEDERAL ENROLLMENT (already rendered to user from live data.cms.gov API \u2014 do NOT repeat these facts):"];
 
+  if(enrolled.status === "found"){
+    var en = enrolled.record || {};
+    lines.push("- Medicare enrollment: RECORD FOUND (" + [en["Enrollment Specialty"], en["Enrollment State Code"]].filter(Boolean).join(", ") + "). Do NOT say the provider is not enrolled in Medicare.");
+  } else if(enrolled.status === "not_found"){
+    lines.push("- Medicare enrollment: no record in CMS's revalidation list. Say enrollment is NOT CONFIRMED and must be checked in PECOS; do not state as fact that the provider is unenrolled.");
+  } else {
+    lines.push("- Medicare enrollment: lookup failed. Say it could not be checked.");
+  }
+
   if(orderRefer.status === "found"){
-    lines.push("- PECOS Order & Referring: ELIGIBLE. Provider is in the current file. Active PECOS enrollment confirmed.");
+    lines.push("- PECOS Order & Referring: LISTED. Can order/refer: " + orderReferScope(orderRefer.record).yes + ". Cannot order/refer: " + (orderReferScope(orderRefer.record).no || "none shown") + ".");
   } else if(orderRefer.status === "not_found"){
-    lines.push("- PECOS Order & Referring: NOT LISTED. Provider is NOT in the current Order & Referring file. Treat PECOS enrollment as not confirmed.");
+    lines.push("- PECOS Order & Referring: NOT LISTED. Provider is NOT in the current Order & Referring file. This alone does not mean the provider is unenrolled; some enrolled provider types cannot order or refer.");
   } else {
     lines.push("- PECOS Order & Referring: API lookup failed. You may search the web to verify, but flag uncertainty.");
   }
@@ -3842,10 +3890,20 @@ function buildNppesUrlsForName(name, state){
       "&limit=10";
     if(stateParam) urls.push(indivBase + stateParam);
     urls.push(indivBase);
-    // Last-name-only fallback if first name doesn't match an alias
+    // People also type "First, Last", so try the other order before broadening
+    if(parsed.comma){
+      var swapped = base + "&first_name=" + encodeURIComponent(parsed.last) + "*&last_name=" +
+        encodeURIComponent([parsed.first, parsed.middle].filter(Boolean).join(" ")) + "*&limit=10";
+      if(stateParam) urls.push(swapped + stateParam);
+      urls.push(swapped);
+    }
+    // Last-name-only fallback. These are different people, so runEnroll() asks
+    // the user to choose instead of using the first hit.
     var lastOnly = base + "&last_name=" + encodeURIComponent(parsed.last) + "*&limit=10";
     if(stateParam) urls.push(lastOnly + stateParam);
+    if(parsed.comma && stateParam) urls.push(base + "&last_name=" + encodeURIComponent(parsed.first) + "*&limit=10" + stateParam);
     urls.push(lastOnly);
+    if(parsed.comma) urls.push(base + "&last_name=" + encodeURIComponent(parsed.first) + "*&limit=10");
   } else if(parsed.last){
     // Single token — try last name and org name
     var lo = base + "&last_name=" + encodeURIComponent(parsed.last) + "*&limit=10";
@@ -3872,6 +3930,49 @@ function tryNppesUrls(urls, idx){
       return tryNppesUrls(urls, idx + 1);
     });
 }
+
+// True only when a name search found one record and it is the name typed.
+// Anything looser must be confirmed by the user: a wrong match produces a
+// full enrollment report about somebody else.
+function isSureNameMatch(name, nppes, state){
+  if(!nppes || nppes.result_count !== 1 || !nppes.results || nppes.results.length !== 1) return false;
+  function norm(v){ return String(v||"").toLowerCase().replace(/[^a-z0-9]/g,""); }
+  var x = nppes.results[0], b = x.basic || {};
+  // The search drops the state when nothing matches, so check it here
+  if(state && !(x.addresses || []).concat(x.taxonomies || []).some(function(y){ return y.state === state; })) return false;
+  if(b.organization_name) return norm(b.organization_name) === norm(name);
+  var p = parseProviderName(name);
+  if(!p || !p.first || !p.last) return false;
+  var f = norm(b.first_name), l = norm(b.last_name);
+  return (f === norm(p.first) && l === norm(p.last)) ||
+         (!!p.comma && f === norm(p.last) && l === norm(p.first));
+}
+
+function renderProviderChoices(name, nppes){
+  var total = nppes.result_count || nppes.results.length;
+  return '<div class="resp-box fadeup"><div class="wbox"><strong>Which provider do you mean?</strong><br>' +
+    'No report has been run yet. These are the closest matches to "' + esc(name) + '" in the NPI registry. Check the name, specialty and city, then choose one.</div>' +
+    nppes.results.map(function(x){
+      var b = x.basic || {}, tx = x.taxonomies || [], ad = x.addresses || [];
+      var t = tx.filter(function(y){ return y.primary; })[0] || tx[0] || {};
+      var a = ad.filter(function(y){ return y.address_purpose === "LOCATION"; })[0] || ad[0] || {};
+      var nm = b.organization_name || [b.first_name, b.middle_name, b.last_name, b.credential].filter(function(y){ return y && y !== "--"; }).join(" ");
+      var npi = String(x.number||"").replace(/\D/g,"");
+      return '<div class="log-row" style="gap:10px;padding:10px 0;"><span style="color:var(--tx2);font-size:12px;line-height:1.6;"><strong style="color:var(--tx);">' + esc(nm) + '</strong><br>' +
+        esc([t.desc, [a.city, a.state].filter(Boolean).join(", "), "NPI " + npi].filter(Boolean).join(" · ")) + '</span>' +
+        '<button class="sec-btn" style="width:auto;padding:8px 14px;color:var(--cyan);" onclick="chooseProvider(\'' + npi + '\')">Choose</button></div>';
+    }).join("") +
+    (total >= 10 ? '<div class="info-box" style="margin-top:10px;">Only the first 10 are shown. If yours is not here, add the state or search by NPI.</div>' : '') +
+  '</div>';
+}
+window.chooseProvider = function(npi){
+  if(S.loading) return;
+  var n = document.getElementById("en_npi"), nm = document.getElementById("en_name");
+  if(!n) return;
+  n.value = npi;
+  if(nm) nm.value = "";
+  runEnroll();
+};
 
 // ─── PAYER LAUNCH PANEL ──────────────────────────────────────────────────────
 // 17-payer Quick Launch panel with pre-filled deep links, state-aware BCBS /
@@ -4922,7 +5023,7 @@ window.credExportCSV = function(){
 
 
 function formEnroll(){
-  return '<div class="info-box" style="margin-bottom:2px">Enter a provider NPI or name. NPPES identity card is rendered live from the registry; AI then checks PECOS, Medicaid, payer network, and OIG exclusion status.</div>'+
+  return '<div class="info-box" style="margin-bottom:2px">Enter a provider NPI or name. NPPES identity card is rendered live from the registry; Medicare status comes from CMS; AI then researches Medicaid and payer networks.</div>'+
     '<div class="g2">'+
     fld("NPI Number",'<input id="en_npi" class="nx-inp" placeholder="10-digit NPI e.g. 1234567893" maxlength="10">') +
     fld("Provider / Org Name (if NPI unknown)",'<input id="en_name" class="nx-inp" placeholder="e.g. John Smith MD  or  GI Associates LLC">') +
@@ -4980,6 +5081,16 @@ function runEnroll(){
 
   nppesPromise
     .then(function(nppes){
+      // Name searches must identify one person before anything is reported
+      if(!npi && !isSureNameMatch(name, nppes, state)){
+        if(btn){ btn.disabled=false; btn.textContent="🔍 Run Enrollment Check"; }
+        var panel = document.getElementById("respPanel");
+        if(panel && S.mod === "enroll") panel.innerHTML = (nppes && nppes.results && nppes.results.length)
+          ? renderProviderChoices(name, nppes)
+          : '<div class="resp-box fadeup"><div class="dbox"><strong>No provider found.</strong> The NPI registry returned no match for "' + esc(name) +
+            '", or could not be reached. Check the spelling, try without the state, or search by 10-digit NPI.</div></div>';
+        return null;
+      }
       // Resolve NPPES first
       var firstResult = null;
       var additionalMatches = 0;
@@ -4997,23 +5108,26 @@ function runEnroll(){
       // Run CMS Order&Referring + Opt-Out lookups in parallel
       return Promise.all([
         cmsLookup(CMS_DATASETS.orderRefer, confirmedNpi),
-        cmsLookup(CMS_DATASETS.optOut,     confirmedNpi)
+        cmsLookup(CMS_DATASETS.optOut,     confirmedNpi),
+        cmsLookup(CMS_DATASETS.reval,      confirmedNpi)
       ]).then(function(cmsResults){
         return {
           nppesRec:   firstResult,
           additional: additionalMatches,
           npi:        confirmedNpi,
           orderRefer: classifyCmsResult(cmsResults[0]),
-          optOut:     classifyCmsResult(cmsResults[1])
+          optOut:     classifyCmsResult(cmsResults[1]),
+          enrolled:   classifyCmsResult(cmsResults[2])
         };
       });
     })
     .then(function(data){
+      if(!data) return;                // waiting for the user to choose a provider
       if(btn){ btn.disabled=false; btn.textContent="🔍 Run Enrollment Check"; }
 
       // Build NPPES + Federal Enrollment sections (existing)
       var nppesCard      = renderEnrollCard(data.nppesRec, data.additional);
-      var federalSection = data.npi ? renderFederalEnrollSection(data.orderRefer, data.optOut, data.npi) : "";
+      var federalSection = data.npi ? renderFederalEnrollSection(data.orderRefer, data.optOut, data.npi, data.enrolled) : "";
 
       // Extract clean provider data for Quick Launch deep links
       var b = (data.nppesRec && data.nppesRec.basic) || {};
@@ -5041,14 +5155,14 @@ function runEnroll(){
         providerData.displayName = (b.organization_name ||
           [b.first_name, b.last_name].filter(function(x){ return x && x !== "--"; }).join(" ") +
           (b.credential ? ", " + b.credential : "")) || name || "";
-        S.enrollHead      = nppesCard + federalSection;
+        S.enrollHead      = nppesCard + federalSection + exclusionCheckHtml();
         var launchPanel   = data.npi ? renderPayerLaunchPanel(providerData, verifications, planNet) : "";
 
         S.enrollCardHtml = S.enrollHead + launchPanel;
 
         // Build clean fact context for AI prompt (NPPES + CMS federal + public directories)
         var nppes_ctx = summarizeNPPES(data.nppesRec, data.additional);
-        if(data.npi) nppes_ctx += "\n\n" + summarizeFederalEnroll(data.orderRefer, data.optOut);
+        if(data.npi) nppes_ctx += "\n\n" + summarizeFederalEnroll(data.orderRefer, data.optOut, data.enrolled);
         var dirListed = Object.keys(planNet.results || {}).map(function(k){ return planNet.results[k]; })
           .filter(function(r){ return r.listed; });
         if(dirListed.length){
@@ -5057,7 +5171,8 @@ function runEnroll(){
             ". These directories only cover Medicare Advantage / Medicaid products, and a listing is not proof of an active contract for a specific TIN or plan — tell the user to confirm before relying on it.";
         }
 
-        callAI(buildEnrollPrompt(npi, name, state, payer, ctx, nppes_ctx), false);
+        // Use the registry identity, never the typed name, so two people cannot be blended
+        callAI(buildEnrollPrompt(data.npi, data.nppesRec ? providerData.displayName : name, state, payer, ctx, nppes_ctx), false);
       });
     });
 }
@@ -5066,7 +5181,7 @@ function buildEnrollPrompt(npi, name, state, payer, ctx, nppes_ctx){
   var payerLabel = payer || "Medicare and all major commercial payers";
   var stateLabel = state || "all applicable states";
   return "You are a healthcare provider enrollment specialist with deep expertise in Medicare PECOS, " +
-    "Medicaid provider databases, payer credentialing, and OIG/SAM exclusion screening.\n\n" +
+    "Medicaid provider databases, and payer credentialing.\n\n" +
     "PROVIDER SEARCH REQUEST:\n" +
     "- NPI: "         + (npi   || "Not provided") + "\n" +
     "- Name: "        + (name  || "Not provided") + "\n" +
@@ -5090,23 +5205,22 @@ function buildEnrollPrompt(npi, name, state, payer, ctx, nppes_ctx){
     "SECTION 3 — PAYER NETWORK & CREDENTIALING:\n" +
     '<div class="[tbox|dbox|wbox]">🔗 ' + payerLabel + ': [In-Network / Out-of-Network / Credentialing Gap / Enrollment Pending — search the payer\'s provider directory and credentialing portal. Note any panel closure or credentialing backlog.] [cite source]' + "</div>\n\n" +
 
-    "SECTION 4 — OIG / SAM EXCLUSION SCREENING:\n" +
-    '<div class="[tbox|dbox]">🔎 OIG LEIE + SAM.gov EXCLUSION CHECK: [CLEAR — no exclusions found / EXCLUDED — list offense category and exclusion date] — [cite OIG LEIE source]' + "</div>\n\n" +
-
-    "SECTION 5 — TAXONOMY & BILLING IMPLICATIONS (taxonomy is already shown in card — analyze its implications):\n" +
+    "SECTION 4 — TAXONOMY & BILLING IMPLICATIONS (taxonomy is already shown in card — analyze its implications):\n" +
     "<div class=\"hbox\">🏷️ TAXONOMY ANALYSIS: [Note Medicare/Medicaid billing implications of the primary taxonomy code. Examples: gastroenterology 207RG0300X has specific LCD/NCD coverage for screening colonoscopy; behavioral health codes require separate Medicaid enrollment in most states. Flag any specialty-specific enrollment requirements.]</div>\n\n" +
 
-    "SECTION 6 — ACTION ITEMS (must reference the live CMS data shown above):\n" +
+    "SECTION 5 — ACTION ITEMS (must reference the live CMS data shown above):\n" +
     '<div class="wbox">⚡ ENROLLMENT ACTION ITEMS:<br><ol>' +
-      "<li>[Each gap → specific corrective step. If the Federal Enrollment block above shows 'PECOS NOT LISTED', the top action MUST be 'Complete or revalidate PECOS enrollment at pecos.cms.hhs.gov'. If 'OPTED OUT', the top action MUST be 'STOP — provider cannot bill Medicare; rebill patient under private contract'.]</li>" +
+      "<li>[Each gap → specific corrective step. If Medicare enrollment shows no record, the top action MUST be 'Confirm Medicare enrollment in PECOS'. If 'OPTED OUT', the top action MUST be 'STOP — provider cannot bill Medicare; rebill patient under private contract'.]</li>" +
     '</ol></div>' + "\n\n" +
 
     "RULES:\n" +
     "- DO NOT regenerate the NPI identity card or the Federal Enrollment block. They are already on screen.\n" +
     "- DO NOT speculate about PECOS Order & Referring or Medicare Opt-Out — that data is authoritative above.\n" +
-    "- IF Federal Enrollment shows PECOS NOT LISTED → your action items MUST lead with 'Verify/complete PECOS enrollment'.\n" +
+    "- A search that finds nothing proves nothing. Never write 'Not Enrolled', 'Out-of-Network', 'Solo' or 'No reassignment' because a search came back empty; write 'Could not confirm' and say where to check.\n" +
+    "- Do NOT report any OIG or SAM exclusion result. This tool does not check them.\n" +
+    "- Report ONLY on the provider in the NPPES data above. Ignore other people with similar names.\n" +
     "- IF Federal Enrollment shows OPTED OUT → your output MUST lead with a prominent dbox warning that the provider cannot bill Medicare.\n" +
-    "- Use [1][2] citation markers for ALL web-searched facts (Medicaid, payer network, OIG, etc.). NPPES and CMS data already shown to user need no citation.\n" +
+    "- Use [1][2] citation markers for ALL web-searched facts (Medicaid, payer network, etc.). NPPES and CMS data already shown to user need no citation.\n" +
     "- Never fabricate enrollment status, phone numbers, or portal URLs. If uncertain, write 'Verify directly at [specific URL or agency name]'.\n" +
     "- Be specific about which NPI (individual vs group) should appear on claims for " + payerLabel + ".";
 }
