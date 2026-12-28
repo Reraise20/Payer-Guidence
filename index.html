@@ -235,6 +235,7 @@ input[type="date"]{color-scheme:dark;}
 /* VERIFICATION CONTEXT + CREDENTIALING MATRIX */
 .pv-ctx{background:rgba(0,229,255,0.03);border:1px solid rgba(0,229,255,0.12);border-radius:8px;padding:10px;margin-bottom:10px;display:flex;flex-direction:column;gap:8px;}
 .pv-ctx-title{font-family:'JetBrains Mono',monospace;font-size:9px;color:var(--cyan);letter-spacing:1.5px;}
+.dl-badge{margin-left:auto;background:var(--red);color:#fff;border-radius:9px;padding:1px 6px;font-family:'JetBrains Mono',monospace;font-size:9px;font-weight:700;}
 .pv-ctx-hint{font-size:10px;color:var(--tx3);line-height:1.5;}
 .cm-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:8px;margin-bottom:12px;}
 .cm-stat{background:rgba(0,229,255,0.03);border:1px solid rgba(0,229,255,0.1);border-radius:8px;padding:8px 10px;}
@@ -1285,6 +1286,7 @@ function renderSidebar(){
   h+='<div class="mod-footer"><span style="color:var(--green)">🗄️ KB: '+kbPayerCount()+' payers</span><br><div id="storeStatus"></div><div style="color:rgba(0,229,255,0.3)">&#9679; AI POWERED</div><div>GI SPECIALTY READY</div><div>Educational use only</div></div>';
   sb.innerHTML=h;
   if(STORE_ONLINE) clearStoreWarning(); else flagStoreOffline();
+  dlUpdateBadge();
 }
 
 function switchMod(id){
@@ -1293,6 +1295,8 @@ function switchMod(id){
   S.enrollCardHtml = null;  // clear NPPES card when switching modules
   S.pv = null;             // drop the live verification panel state
   renderTopBC(); renderSidebar(); renderForm(); renderEmpty();
+
+  if(id==="cred"){ dlRenderCred(); dlLoadTeam(); }
 
   // Pull fresh team data when opening a shared-data module, so a colleague's
   // changes show up without a full page refresh.
@@ -4215,6 +4219,7 @@ function pvReadCtxInputs(){
     plan_type:      document.getElementById("pv_plan") ? v("pv_plan") : saved.plan_type,
     location:       v("pv_loc").slice(0,80),
     effective_date: v("pv_eff"),
+    term_date:      v("pv_term"),
     ref_number:     v("pv_ref").slice(0,60)
   };
 }
@@ -4248,6 +4253,7 @@ function pvMetaHtml(v){
   if(v.verified_at) bits.push(pvFmtDate(v.verified_at));
   if(v.ref_number)  bits.push("ref " + esc(v.ref_number));
   if(v.effective_date) bits.push("eff " + esc(String(v.effective_date).slice(0,10)));
+  if(v.term_date) bits.push("term " + esc(String(v.term_date).slice(0,10)));
   var stale = pvIsStale(v) ? ' <span style="color:var(--amber);" title="Older than '+PV_STALE_DAYS+' days — re-verify">&#9888; stale</span>' : '';
   return '<span class="payer-status-meta">' + bits.join(" · ") + '</span>' + stale;
 }
@@ -4346,6 +4352,7 @@ function pvPanelHtml(){
     '<div id="pvStatus">' + pvBannerHtml() + '</div>' +
     '<div class="payer-user-bar">Verifying as: <span class="payer-user-name" id="payerUserName" onclick="editPayerUser()">' +
       esc(getVerifyUser() || "(tap to set name)") + '</span></div>' +
+    dlPanelHtml() +
     '<div class="pv-ctx">' +
       '<div class="pv-ctx-title">VERIFYING FOR</div>' +
       '<div class="g2">' +
@@ -4356,8 +4363,9 @@ function pvPanelHtml(){
         fld("Call ref # / source", '<input id="pv_ref" class="nx-inp" maxlength="60" placeholder="e.g. REF 88231 or portal">') +
         fld("Effective date", '<input id="pv_eff" type="date" class="nx-inp">') +
       '</div>' +
+      fld("Termination date (if ending)", '<input id="pv_term" type="date" class="nx-inp">') +
       fld("Service location (optional)", '<input id="pv_loc" class="nx-inp" maxlength="80" placeholder="e.g. Main office / ASC">') +
-      '<div class="pv-ctx-hint">Ref #, effective date and location apply to the next status you mark.</div>' +
+      '<div class="pv-ctx-hint">Ref #, dates and location apply to the next status you mark.</div>' +
     '</div>' +
     '<div id="pvRows">' + pvRowsHtml() + '</div>' +
     '<button class="sec-btn" style="margin-top:10px" onclick="pvShowHistory()">&#128339; Show change history</button>' +
@@ -4412,6 +4420,11 @@ window.pvMark = function(payerCode, status){
     badge.innerHTML = payerStatusLabel(status) + ' <span class="payer-status-meta">saving&hellip;</span>';
   }
 
+  // Saving replaces the whole record, so carry a known termination date forward
+  // unless the status is being reset.
+  var known = pvRowFor(payerCode, inp);
+  var termDate = inp.term_date || (known && status !== "unchecked" && known.term_date) || null;
+
   var rec = {
     npi: pv.providerData.npi,
     payer_code: payerCode,
@@ -4420,6 +4433,7 @@ window.pvMark = function(payerCode, status){
     plan_type: inp.plan_type,
     location: inp.location,
     effective_date: inp.effective_date || null,
+    term_date: termDate,
     ref_number: inp.ref_number,
     provider_name: pv.providerData.displayName || "",
     source: "manual",
@@ -4432,7 +4446,9 @@ window.pvMark = function(payerCode, status){
       pv.saveError = "";
       pvUpsertLocal(res.verification || Object.assign({}, rec, {verified_at: new Date().toISOString()}));
       var refEl = document.getElementById("pv_ref"); if(refEl) refEl.value = "";
+      var termEl = document.getElementById("pv_term"); if(termEl) termEl.value = "";
       pvRefresh();
+      if(termDate || (known && known.term_date)){ dlLoadProvider(pv); dlLoadTeam(true); }
       return;
     }
     if(row) row.setAttribute("data-status", prev.status);
@@ -4508,8 +4524,236 @@ function renderPayerLaunchPanel(providerData, verifications, planNet){
     planNet: planNet || {results:{}}
   };
   pvMaybePersistDirectory(S.pv);
+  dlLoadProvider(S.pv);
+  dlLoadCms(S.pv);
   return pvPanelHtml();
 }
+
+// ═══════════════════════════════════════════════════════════════════════════
+// ENROLLMENT DEADLINES — terminations, Medicare revalidation,
+// recredentialing and CAQH re-attestation, team-wide
+// ═══════════════════════════════════════════════════════════════════════════
+
+var DL_KINDS = {medicare_reval:"Medicare revalidation", recred:"Recredentialing", caqh:"CAQH re-attestation", term:"Termination"};
+var DL_WINDOW = 90;    // days ahead that count as "coming up"
+var DL_URGENT = 30;
+var CMS_REVAL_DATASET = "3746498e-874d-45d8-9c69-68603cafea60"; // Revalidation Due Date List
+
+// Whole days from today to a YYYY-MM-DD date, in local time. Negative = overdue.
+function dlDaysLeft(iso){
+  var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso||""));
+  if(!m) return null;
+  var n = new Date();
+  return Math.round((Date.UTC(+m[1], m[2]-1, +m[3]) - Date.UTC(n.getFullYear(), n.getMonth(), n.getDate())) / 86400000);
+}
+function dlFmt(iso){
+  var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso||""));
+  return m ? (+m[2]) + "/" + (+m[3]) + "/" + m[1] : "";
+}
+function dlAddDays(n){
+  var d = new Date(); d.setDate(d.getDate() + n);
+  return d.getFullYear() + "-" + ("0"+(d.getMonth()+1)).slice(-2) + "-" + ("0"+d.getDate()).slice(-2);
+}
+function dlWhen(days){
+  return days < 0 ? Math.abs(days) + "d overdue" : days === 0 ? "due today" : "in " + days + "d";
+}
+
+// Server payload → one list, soonest first
+function dlMerge(d){
+  var out = ((d && d.deadlines) || []).map(function(x){
+    return {id:x.id, npi:x.npi, name:x.provider_name||"", kind:x.kind, payer:x.payer_code||"", date:x.due_date, ctx:""};
+  }).concat(((d && d.terminations) || []).map(function(x){
+    return {id:"", npi:x.npi, name:x.provider_name||"", kind:"term", payer:x.payer_code, date:x.term_date, ctx:pvCtxLabel(x)};
+  }));
+  out.forEach(function(x){ x.days = dlDaysLeft(x.date); });
+  return out.filter(function(x){ return x.days !== null; }).sort(function(a,b){ return a.days - b.days; });
+}
+
+// Resolves to {items, warning}; never rejects.
+// quiet = background load: do not prompt for the team token.
+function dlFetch(npi, quiet){
+  var url = "/api/deadlines" + (npi ? "?npi=" + encodeURIComponent(npi) : "");
+  var req = quiet ? pvFetch(url, {}, true) : pvFetch(url);
+  return req.then(function(r){
+    if(!r.ok) return pvReadError(r).then(function(m){ return {items:[], warning:m}; });
+    return r.json().then(function(d){ return {items:dlMerge(d), warning:(d && d.warning) || ""}; });
+  }).catch(function(e){ return {items:[], warning:pvNetErr(e)}; });
+}
+
+function dlRowHtml(x, showProvider){
+  var color = x.days <= DL_URGENT ? "var(--red)" : x.days <= DL_WINDOW ? "var(--amber)" : "var(--tx2)";
+  var npi = String(x.npi).replace(/\D/g,"");
+  return '<div class="log-row" style="gap:8px;"><span style="color:var(--tx2);">' +
+    (showProvider ? '<a href="#" style="color:var(--cyan)" onclick="credOpenProvider(\'' + npi + '\');return false;">' + esc(x.name || npi) + '</a> · ' : '') +
+    esc(DL_KINDS[x.kind] || x.kind) +
+    (x.payer ? ' · ' + esc(PV_SHORT[x.payer] || x.payer) : '') + (x.ctx ? ' · ' + esc(x.ctx) : '') +
+    '</span><span style="font-family:JetBrains Mono,monospace;font-size:10px;white-space:nowrap;color:' + color + ';">' +
+    esc(dlFmt(x.date)) + ' · ' + dlWhen(x.days) +
+    (x.id && !showProvider ? ' <a href="#" title="Remove" style="color:var(--tx2);margin-left:6px;text-decoration:none;" onclick="dlDelete(\'' + jsq(x.id) + '\');return false;">&#10005;</a>' : '') +
+    '</span></div>';
+}
+function dlWarnHtml(w){
+  return w ? '<div class="wbox" style="font-size:11px;">&#9888; Some deadlines could not be loaded, so this list may be incomplete. ' + esc(w) + '</div>' : '';
+}
+
+// ─── Team-wide alert list (Credentialing Matrix) + sidebar count ───────────
+function dlLoadTeam(quiet){
+  return dlFetch("", quiet).then(function(d){
+    S.dlTeam = d;
+    dlUpdateBadge();
+    if(S.mod === "cred") dlRenderCred();
+  });
+}
+function dlUpcoming(){
+  return ((S.dlTeam && S.dlTeam.items) || []).filter(function(x){ return x.days <= DL_WINDOW; });
+}
+function dlUpdateBadge(){
+  var item = document.querySelector('#modSidebar .mod-item[data-id="cred"]');
+  if(!item) return;
+  var old = item.querySelector(".dl-badge");
+  if(old) old.parentNode.removeChild(old);
+  var n = dlUpcoming().length;
+  if(n) item.insertAdjacentHTML("beforeend", '<span class="dl-badge" title="Deadlines overdue or due within ' + DL_WINDOW + ' days">' + n + '</span>');
+}
+function dlTeamHtml(){
+  if(!S.dlTeam) return "";
+  var q = String(gv("cm_q") || "").toLowerCase();
+  var list = dlUpcoming().filter(function(x){
+    return !q || x.npi.indexOf(q) >= 0 || x.name.toLowerCase().indexOf(q) >= 0;
+  });
+  return '<div style="margin-bottom:14px;"><h3 class="cm-h">&#9200; Deadlines: overdue or within ' + DL_WINDOW + ' days (' + list.length + ')</h3>' +
+    dlWarnHtml(S.dlTeam.warning) +
+    (list.length
+      ? list.slice(0,50).map(function(x){ return dlRowHtml(x, true); }).join("") +
+        (list.length > 50 ? '<div style="font-size:10px;color:var(--tx2);text-align:center;padding-top:5px;">showing 50 of ' + list.length + '</div>' : '')
+      : (S.dlTeam.warning ? '' : '<div class="tbox">No tracked deadlines coming up. Add dates in Provider Enrollment Check.</div>')) +
+    '</div>';
+}
+// Deadlines ignore the TIN / plan filters, so they show before a matrix is loaded.
+function dlRenderCred(){
+  if(S.loading || S.mod !== "cred") return;
+  if(S.credRows){ renderCredMatrix(); return; }
+  var rp = document.getElementById("respPanel");
+  if(rp && S.dlTeam) rp.innerHTML = '<div class="resp-box fadeup">' + dlTeamHtml() +
+    '<div class="info-box">Click Load Matrix to see every provider and payer.</div></div>';
+}
+
+// ─── One provider (Provider Enrollment Check) ──────────────────────────────
+function dlListHtml(){
+  var pv = S.pv;
+  if(!pv) return "";
+  if(!pv.dl) return '<div class="pv-ctx-hint">Loading deadlines&hellip;</div>';
+  var h = dlWarnHtml(pv.dl.warning);
+  h += pv.dl.items.length ? pv.dl.items.map(function(x){ return dlRowHtml(x, false); }).join("")
+     : (pv.dl.warning ? '' : '<div class="pv-ctx-hint" style="color:var(--tx2);">No deadlines tracked yet.</div>');
+  if(pv.cmsReval){
+    var tracked = {};
+    pv.dl.items.forEach(function(x){ if(x.kind === "medicare_reval") tracked[x.date] = true; });
+    var dates = pv.cmsReval.dates.filter(function(d){ return !tracked[d]; });
+    if(dates.length) h += '<div style="font-size:11px;color:var(--tx2);margin-top:6px;">CMS lists Medicare revalidation due: ' + dates.map(function(d){
+      return esc(dlFmt(d)) + ' <a href="#" style="color:var(--cyan)" onclick="dlSave(\'medicare_reval\',\'\',\'' + d + '\');return false;">Track it</a>';
+    }).join(" · ") + '</div>';
+    else if(!pv.cmsReval.dates.length) h += '<div style="font-size:11px;color:var(--tx2);margin-top:6px;">' +
+      (pv.cmsReval.ok ? 'CMS shows no revalidation date set for this NPI.' : 'Could not check the CMS revalidation list.') +
+      ' <a href="https://data.cms.gov/tools/medicare-revalidation-list" target="_blank" rel="noopener" style="color:var(--cyan)">Check CMS</a></div>';
+  }
+  return h;
+}
+function dlPanelHtml(){
+  var payers = '<option value="">-- Select payer --</option>' + PAYER_LAUNCHERS.map(function(p){
+    return '<option value="' + p.code + '">' + esc(PV_SHORT[p.code] || p.name) + '</option>';
+  }).join("");
+  return '<div class="pv-ctx">' +
+    '<div class="pv-ctx-title">&#9200; ENROLLMENT DEADLINES</div>' +
+    '<div id="dlList">' + dlListHtml() + '</div>' +
+    '<div class="g2">' +
+      fld("Deadline type", '<select id="dl_kind" class="nx-sel" onchange="dlKindChanged()">' +
+        '<option value="caqh">CAQH re-attestation</option><option value="medicare_reval">Medicare revalidation</option><option value="recred">Recredentialing (per payer)</option></select>') +
+      fld("Due date", '<input id="dl_date" type="date" class="nx-inp">') +
+    '</div>' +
+    '<div id="dlPayerWrap" style="display:none;">' + fld("Payer", '<select id="dl_payer" class="nx-sel">' + payers + '</select>') + '</div>' +
+    '<button class="sec-btn" style="color:var(--cyan)" onclick="dlSaveForm()">Save deadline</button>' +
+    '<button class="sec-btn" id="dlCaqhBtn" style="color:var(--tx2)" onclick="dlSave(\'caqh\',\'\',dlAddDays(120))">CAQH attested today (next due in 120 days)</button>' +
+    '<div class="pv-ctx-hint" style="color:var(--tx2);">Saving the same type again replaces its date. Illinois providers are usually on a 180-day CAQH cycle, so enter that date yourself. Contract terminations come from the Termination date below.</div>' +
+  '</div>';
+}
+function dlRefresh(){
+  var el = document.getElementById("dlList");
+  if(el) el.innerHTML = dlListHtml();
+  pvRefresh();   // keeps the cached copy of the card current
+}
+function dlLoadProvider(pv){
+  return dlFetch(pv.providerData.npi).then(function(d){
+    pv.dl = d;
+    if(S.pv === pv) dlRefresh();
+  });
+}
+
+// CMS Revalidation Due Date List. Only rows that carry this NPI are trusted.
+function dlLoadCms(pv){
+  var npi = pv.providerData.npi;
+  fetch("https://data.cms.gov/data-api/v1/dataset/" + CMS_REVAL_DATASET + "/data?filter[National%20Provider%20Identifier]=" + encodeURIComponent(npi))
+    .then(function(r){ return r.ok ? r.json() : null; })
+    .catch(function(){ return null; })
+    .then(function(rows){
+      pv.cmsReval = dlReadCms(rows, npi);
+      if(S.pv === pv) dlRefresh();
+    });
+}
+function dlReadCms(rows, npi){
+  if(!Array.isArray(rows)) return {ok:false, dates:[]};
+  var mine = rows.filter(function(r){ return Object.keys(r).some(function(k){ return String(r[k]) === npi; }); });
+  if(rows.length && !mine.length) return {ok:false, dates:[]};
+  function iso(v){
+    var s = String(v||""), m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+    if(m) return m[0].slice(0,10);
+    m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(s);
+    return m ? m[3] + "-" + ("0"+m[1]).slice(-2) + "-" + ("0"+m[2]).slice(-2) : "";
+  }
+  var dates = [];
+  mine.forEach(function(r){
+    var d = iso(r["Adjusted Due Date"]) || iso(r["Revalidation Due Date"]);
+    if(d && dates.indexOf(d) < 0) dates.push(d);
+  });
+  return {ok:true, dates:dates.sort()};
+}
+
+window.dlKindChanged = function(){
+  var k = gv("dl_kind");
+  var w = document.getElementById("dlPayerWrap"), b = document.getElementById("dlCaqhBtn");
+  if(w) w.style.display = k === "recred" ? "" : "none";
+  if(b) b.style.display = k === "caqh" ? "" : "none";
+};
+window.dlSaveForm = function(){
+  var kind = gv("dl_kind"), date = gv("dl_date"), payer = gv("dl_payer");
+  if(!date){ alert("Choose a due date first."); return; }
+  if(kind === "recred" && !payer){ alert("Choose which payer the recredentialing is for."); return; }
+  dlSave(kind, payer, date);
+};
+function dlAfterChange(pv, r){
+  if(!r.ok) return pvReadError(r).then(function(m){ throw new Error(m); });
+  dlLoadTeam(true);
+  return dlLoadProvider(pv);
+}
+window.dlSave = function(kind, payer, date){
+  var pv = S.pv;
+  if(!pv || !pv.providerData.npi) return;
+  pvFetch("/api/deadlines", {
+    method: "POST",
+    headers: {"Content-Type":"application/json"},
+    body: JSON.stringify({npi:pv.providerData.npi, kind:kind, payer_code:payer, due_date:date,
+      provider_name:pv.providerData.displayName || "", updated_by:getVerifyUser() || "team"})
+  }).then(function(r){ return dlAfterChange(pv, r); })
+    .then(function(){ var el = document.getElementById("dl_date"); if(el && S.pv === pv) el.value = ""; })
+    .catch(function(e){ alert("That deadline was NOT saved.\n\n" + (e.message || e)); });
+};
+window.dlDelete = function(id){
+  var pv = S.pv;
+  if(!pv || !confirm("Stop tracking this deadline for the whole team?")) return;
+  pvFetch("/api/deadlines?id=" + encodeURIComponent(id), {method:"DELETE"})
+    .then(function(r){ return dlAfterChange(pv, r); })
+    .catch(function(e){ alert("That deadline was NOT removed.\n\n" + (e.message || e)); });
+};
 
 // ═══════════════════════════════════════════════════════════════════════════
 // CREDENTIALING MATRIX — providers × payers, team-wide
@@ -4527,7 +4771,7 @@ function formCred(){
     '</div>' +
     '<div class="g2">' +
       fld("Re-verify after (days)", '<input id="cm_days" class="nx-inp" type="number" min="1" value="' + PV_STALE_DAYS + '">') +
-      fld("Find provider", '<input id="cm_q" class="nx-inp" placeholder="Name or NPI" oninput="renderCredMatrix()">') +
+      fld("Find provider", '<input id="cm_q" class="nx-inp" placeholder="Name or NPI" oninput="dlRenderCred()">') +
     '</div>' +
     runBtn("&#129513; Load Matrix", "runCredMatrix") +
     '<div class="info-box" style="margin-top:4px;font-size:10.5px;">' +
@@ -4592,7 +4836,7 @@ function renderCredMatrix(){
   Object.keys(payerSeen).forEach(function(c){ if(cols.indexOf(c) < 0) cols.push(c); });
 
   if(!list.length){
-    rp.innerHTML = '<div class="resp-empty"><div style="font-size:34px">&#129513;</div><div style="color:var(--tx3);font-size:12px;text-align:center;line-height:1.8;">' +
+    rp.innerHTML = dlTeamHtml() + '<div class="resp-empty"><div style="font-size:34px">&#129513;</div><div style="color:var(--tx3);font-size:12px;text-align:center;line-height:1.8;">' +
       (S.credRows.length ? 'No providers match that search.' : 'Nothing recorded for this filter yet.<br>Mark statuses in Provider Enrollment Check and they appear here.') + '</div></div>';
     return;
   }
@@ -4642,7 +4886,7 @@ function renderCredMatrix(){
     return '<div class="cm-stat"><div class="cm-stat-n" style="color:' + color + '">' + n + '</div><div class="cm-stat-l">' + label + '</div></div>';
   }
 
-  rp.innerHTML = '<div class="resp-box fadeup">' +
+  rp.innerHTML = '<div class="resp-box fadeup">' + dlTeamHtml() +
     '<div class="cm-stats">' +
       stat("Providers", stats.providers, "var(--cyan)") +
       stat("Contracted", stats.contracted, "var(--green)") +
@@ -5120,6 +5364,7 @@ function init(){
   // Paint from the local mirror first, then replace it with the shared
   // Supabase copy. Supabase is the source of truth; the mirror only keeps the
   // UI from rendering empty on first paint or when the network is down.
+  dlLoadTeam(true);                   // sidebar deadline count
   hydrateStores().then(function(){
     renderSidebar();                  // KB payer count + sync badge
     if(S.mod === "patterns" || S.mod === "kb"){
