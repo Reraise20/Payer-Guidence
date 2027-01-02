@@ -12,7 +12,7 @@ const DOC = "https://www.cms.gov/files/document/";
 const LISTS = {
   hospital: { name: "hospital outpatient list", label: "CMS hospital outpatient prior auth list", url: DOC + "opd-services-require-prior-authorization.pdf", min: 40 },
   asc:      { name: "surgery center list", label: "CMS surgery center prior auth list", url: DOC + "services-list-asc-pa-demonstration.pdf", min: 25 },
-  wiser:    { name: "WISeR list", label: "CMS WISeR guide, Appendix A", url: "https://www.cms.gov/priorities/innovation/files/wiser-provider-supplier-guide.pdf", min: 25 }
+  wiser:    { name: "WISeR list", label: "CMS WISeR guide, Appendix A", url: "https://www.cms.gov/priorities/innovation/files/wiser-provider-supplier-guide.pdf", min: 35 }
 };
 const WISER_STATES = ["arizona", "new jersey", "ohio", "oklahoma", "texas", "washington"], WISER_FROM = 202601, WISER_TO = 203112;
 const WISER_POS = ["", "11", "12", "19", "22", "24"];
@@ -51,11 +51,12 @@ function ascStates(text) {
   return out;
 }
 // Appendix A has the codes that need approval. Appendix C has related codes that do not.
+// It is read up to Appendix C, because notes inside Appendix A mention Appendix B. Appendix B only has diagnoses.
 function appendixA(text) {
   const heads = [...text.matchAll(/Appendix\s+A[.:]?\s+WISeR\s+Select/gi)].map(m => m.index);
   let best = "";
   for (const at of heads) {
-    const end = text.slice(at + 20).search(/Appendix\s+B[.:]\s/i), part = end < 0 ? "" : text.slice(at, at + 20 + end);
+    const end = text.slice(at + 20).search(/Appendix\s+C[.:]?\s+WISeR\s+Associated/i), part = end < 0 ? "" : text.slice(at, at + 20 + end);
     if (count(part) > count(best) && count(part) <= 150) best = part;
   }
   return best;
