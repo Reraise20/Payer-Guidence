@@ -257,6 +257,22 @@ input[type="date"]{color-scheme:dark;}
 .cm-pending{background:rgba(255,184,0,0.07);}
 .cm-stale{outline:1px dashed var(--amber);outline-offset:-3px;}
 .cm-h{font-family:'Orbitron',monospace;font-size:10px;color:var(--cyan);letter-spacing:2px;text-transform:uppercase;margin:16px 0 6px;padding-bottom:4px;border-bottom:1px solid rgba(0,229,255,0.1);}
+/* CHECK A CLAIM */
+.cc-line{border:1px solid rgba(0,229,255,0.12);border-radius:9px;padding:9px;display:grid;grid-template-columns:5fr 5fr 3fr;gap:8px;margin-bottom:8px;}
+.cc-line .nx-inp{text-transform:uppercase;}
+.cc-line .sec-btn{grid-column:1/-1;color:var(--tx2);}
+.cc-top{border-radius:10px;padding:16px 18px;margin-bottom:6px;}
+.cc-top h2{font-family:'Syne',sans-serif;font-size:24px;line-height:1.15;}
+.cc-top p{font-size:13px;margin-top:4px;}
+.cc-row{display:grid;grid-template-columns:112px 1fr;gap:14px;padding:13px 0;border-bottom:1px solid rgba(0,229,255,0.1);}
+.cc-row strong{color:#c5dff0;}
+.cc-row p{font-size:13px;color:var(--tx2);line-height:1.6;}
+.cc-row p.cc-do{color:var(--tx);font-weight:600;}
+.cc-tag{align-self:start;border-radius:6px;padding:4px 6px;font-size:12px;font-weight:600;text-align:center;}
+.cc-fix{background:#b3203c;color:#fff;}.cc-look{background:#ffb800;color:#1d1500;}.cc-ok{background:#00a878;color:#00150f;}.cc-unknown{background:#3b4c60;color:#fff;}.cc-partial{background:#0f5f8a;color:#fff;}.cc-skip{background:transparent;color:var(--tx2);border:1px solid #3b4c60;}
+.cc-live{font-size:11px;font-weight:600;color:var(--green);border:1px solid var(--green);border-radius:5px;padding:1px 6px;margin-left:6px;}
+.cc-row p.cc-quote{border-left:2px solid var(--cyan);padding-left:10px;margin:6px 0;color:var(--tx);}
+.cc-needs{margin:6px 0 6px 18px;font-size:13px;line-height:1.6;color:var(--tx2);}
 </style>
 </head>
 <body>
@@ -291,6 +307,7 @@ input[type="date"]{color-scheme:dark;}
 
 var MODULES = [
   {id:"payer",    icon:"🏥", label:"Payer Guidance"},
+  {id:"claim",    icon:"✅", label:"Check a Claim"},
   {id:"verdict",  icon:"⚡", label:"Appeal Verdict"},
   {id:"timely",   icon:"⏱️", label:"Timely Filing"},
   {id:"appeal",   icon:"⚖️", label:"Appeal Analyzer"},
@@ -1317,6 +1334,7 @@ function renderForm(){
   var phiBanner='<div class="wbox" style="margin-bottom:10px;font-size:11px;">⚠ Do not enter patient names, DOBs, SSNs, member IDs, or full medical records into this tool.</div>';
   switch(S.mod){
     case"payer":     fp.innerHTML=phiBanner+formPayer();break;
+    case"claim":     fp.innerHTML=phiBanner+formClaim();break;
     case"verdict":   fp.innerHTML=phiBanner+formVerdict();break;
     case"timely":    fp.innerHTML=phiBanner+formTimely();attachTimely();break;
     case"appeal":    fp.innerHTML=phiBanner+formAppeal();break;
@@ -1355,6 +1373,123 @@ function formVerdict(){
       fld("Days Since Denial",'<input id="vd_days" class="nx-inp" type="number" placeholder="e.g. 14">')+
     '</div>'+
     runBtn("&#9889; Generate Verdict","runVerdict");
+}
+
+// ─── Check a Claim (pre-bill) ─────────────────────────────────────────────
+// Codes and bundling come from saved CMS data. Coverage for payers other than Original Medicare, and
+// prior auth, are looked up live on the payer's site; those rows fill in as each answer arrives.
+var CC_STATES = ["Alabama","Alaska","Arizona","Arkansas","California","Colorado","Connecticut","Delaware","District of Columbia","Florida","Georgia","Hawaii","Idaho","Illinois","Indiana","Iowa","Kansas","Kentucky","Louisiana","Maine","Maryland","Massachusetts","Michigan","Minnesota","Mississippi","Missouri","Montana","Nebraska","Nevada","New Hampshire","New Jersey","New Mexico","New York","North Carolina","North Dakota","Ohio","Oklahoma","Oregon","Pennsylvania","Puerto Rico","Rhode Island","South Carolina","South Dakota","Tennessee","Texas","Utah","Vermont","Virginia","Washington","West Virginia","Wisconsin","Wyoming"];
+var CC_SEQ = 0;
+
+function ccLineHtml(){
+  var n = ++CC_SEQ;
+  function inp(k, label, ph, max){
+    return fld(label,'<input id="cc_'+k+'_'+n+'" data-k="'+k+'" aria-label="'+label+'" class="nx-inp" maxlength="'+max+'" placeholder="'+ph+'" autocomplete="off"'+(k==="units"?' inputmode="numeric" value="1"':'')+' oninput="ccStale()">');
+  }
+  return '<div class="cc-line">'+inp("cpt","CPT","e.g. 45380",5)+inp("mod","Modifier","e.g. 59",11)+inp("units","Units","1",4)+
+    '<div style="grid-column:1/-1">'+inp("dx","Diagnosis","e.g. K63.5, K62.5",35)+'</div>'+
+    '<button type="button" class="sec-btn" onclick="ccRemoveLine(this)">Remove line</button></div>';
+}
+function formClaim(){
+  var d = new Date(), month = d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");
+  return fld("Payer Type",'<select id="cc_type" class="nx-sel" onchange="ccTypeChange()"><option value="medicare">Original Medicare</option><option value="commercial">Commercial</option><option value="ma">Medicare Advantage</option><option value="medicaid">Medicaid</option></select>')+
+    '<div id="cc_payerWrap" style="display:none" oninput="ccStale()" onmousedown="ccStale()">'+fld("Payer",payerTypeahead('cc_payer',''))+'</div>'+
+    '<div id="cc_stateWrap">'+fld("State",'<select id="cc_state" class="nx-sel" onchange="ccStale()"><option value="">-- Select --</option>'+
+      CC_STATES.map(function(s){ return '<option value="'+s.toLowerCase()+'">'+s+'</option>'; }).join('')+'</select>')+'</div>'+
+    fld("Month of Service",'<input id="cc_month" type="month" class="nx-inp" style="color-scheme:dark" value="'+month+'" placeholder="YYYY-MM" onchange="ccStale()">')+
+    '<div><div class="flbl">Procedures</div><div id="ccLines">'+ccLineHtml()+'</div>'+
+    '<button type="button" class="sec-btn" style="color:var(--tx2)" onclick="ccAddLine()">+ Add a procedure</button></div>'+
+    runBtn("&#9989; Check Claim","runClaimCheck");
+}
+function ccTypeChange(){
+  var medicare = gv("cc_type")==="medicare";
+  document.getElementById("cc_payerWrap").style.display = medicare ? "none" : "";
+  document.getElementById("cc_stateWrap").style.display = medicare || gv("cc_type")==="medicaid" ? "" : "none";
+  ccStale();
+}
+function ccAddLine(){
+  var box = document.getElementById("ccLines");
+  if(box.children.length >= 20) return;
+  box.insertAdjacentHTML("beforeend", ccLineHtml());
+  box.lastElementChild.querySelector("input").focus();
+  ccStale();
+}
+function ccRemoveLine(btn){
+  var box = document.getElementById("ccLines"), row = btn.closest(".cc-line");
+  if(box.children.length > 1) row.remove(); else row.outerHTML = ccLineHtml();
+  ccStale();
+}
+// An edited claim must never sit beside the previous claim's result.
+function ccStale(){ if(S.mod==="claim" && document.querySelector("#respPanel .cc-result")) renderEmpty(); }
+
+function ccError(msg){
+  document.getElementById("respPanel").innerHTML = '<div class="resp-box cc-result"><div class="dbox">&#9888; '+esc(msg)+'</div></div>';
+}
+function ccRead(){
+  var type = gv("cc_type"), medicare = type==="medicare";
+  return {type:type, payer:medicare?"":gv("cc_payer"), state:medicare||type==="medicaid"?gv("cc_state"):"", month:gv("cc_month"),
+    lines:Array.prototype.map.call(document.querySelectorAll("#ccLines .cc-line"), function(row){
+      var o = {};
+      row.querySelectorAll("input").forEach(function(el){ o[el.getAttribute("data-k")] = el.value.trim(); });
+      return o;
+    })};
+}
+function runClaimCheck(){
+  if(S.loading) return;
+  var payload = ccRead(), sent = JSON.stringify(payload);
+  S.loading = true;
+  document.getElementById("runBtn").disabled = true;
+  document.getElementById("respPanel").innerHTML = '<div class="resp-box">Checking the CMS rules…</div>';
+  fetch("/api/claim-check", {method:"POST", headers:{"Content-Type":"application/json"}, body:sent})
+    .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(d){
+      if(!r.ok) throw new Error(d.error || "Server error "+r.status);
+      return d;
+    }); })
+    .then(function(d){ if(JSON.stringify(ccRead())===sent) renderClaimCheck(d, payload); else renderEmpty(); })
+    .catch(function(e){ ccError(String(e.message||e)); })
+    .finally(function(){ S.loading = false; var b = document.getElementById("runBtn"); if(b) b.disabled = false; });
+}
+function renderClaimCheck(d, claim){
+  if(!Array.isArray(d.checks) || !Array.isArray(d.live)){ ccError("Unexpected response from the server."); return; }
+  var run = ++CC_SEQ, body = JSON.stringify(claim);
+  var rows = d.checks.concat(d.live.map(function(l){
+    return {name:l.name, cpt:l.cpt, kind:l.kind, live:true, status:"wait", found:"Searching the payer's published "+(l.kind==="auth"?"prior auth rules":"policy")+" for "+l.cpt+"…"};
+  }));
+  S.ccRun = run;
+  ccDraw(rows, claim);
+  rows.forEach(function(row, i){
+    if(row.status!=="wait") return;
+    fetch("/api/claim-check", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(Object.assign({live:row.kind, cpt:row.cpt}, claim))})
+      .then(function(r){ return r.json().then(function(x){ if(!r.ok) throw new Error(x.error); return x; }); })
+      .catch(function(){ return {name:row.name, cpt:row.cpt, live:true, status:"unknown", found:"The live check for "+row.cpt+" did not finish.", action:"Try again in a minute, or check the payer's site."}; })
+      .then(function(x){
+        // Drop answers for a claim that was edited, or for a tab that was closed.
+        if(S.ccRun!==run || S.mod!=="claim" || JSON.stringify(ccRead())!==body || !document.querySelector("#respPanel .cc-result")) return;
+        rows[i] = x; ccDraw(rows, claim);
+      });
+  });
+}
+function ccDraw(rows, claim){
+  var tag = {fix:"Fix first", look:"Check", ok:"Passed", unknown:"Can't confirm", skip:"Not checked", wait:"Searching…"};
+  function any(s){ return rows.some(function(r){ return r.status===s; }); }
+  var v = any("fix") ? "fix" : any("wait") ? "wait" : any("look") ? "look" : any("unknown") ? "unknown" : any("skip") ? "partial" : "ok";
+  var t = {fix:["Fix first","This claim is likely to deny as entered."], wait:["Checking live policies…","This can take a minute or two."],
+    look:["Check before sending","Something needs confirming first."], unknown:["Can't confirm","No rule was broken, but something could not be confirmed."],
+    partial:["Not fully checked","No problem in the checks that ran."], ok:["No problems found","Every check ran and passed. This is not a payment guarantee."]}[v];
+  var also = v==="fix" && any("wait") ? " Still checking live policies…" : v!=="unknown" && any("unknown") ? " Some parts could not be confirmed." : "";
+  var fresh = !document.querySelector("#respPanel .cc-result");
+  document.getElementById("respPanel").innerHTML = '<div class="resp-box cc-result'+(fresh?' fadeup':'')+'">'+
+    '<div class="cc-top cc-'+(v==="wait"?"partial":v)+'" role="status"><h2>'+t[0]+'</h2><p>'+esc(t[1]+also)+'</p></div>'+
+    rows.map(function(c){
+      var st = tag[c.status] ? c.status : "unknown", src = c.source, many = claim.lines.length>1 && c.live;
+      return '<div class="cc-row"><span class="cc-tag cc-'+(st==="wait"?"skip":st)+'">'+tag[st]+'</span><div><strong>'+esc(c.name+(many?" "+c.cpt:""))+'</strong>'+
+        (c.live && st!=="wait" ? ' <span class="cc-live">Live</span>' : '')+'<p>'+esc(c.found)+'</p>'+
+        (c.quote ? '<p class="cc-quote">“'+esc(c.quote)+'”</p>' : '')+
+        (c.needs && c.needs.length ? '<ul class="cc-needs">'+c.needs.map(function(n){ return '<li>'+esc(n)+'</li>'; }).join('')+'</ul>' : '')+
+        (c.action ? '<p class="cc-do">'+esc(c.action)+'</p>' : '')+
+        (src && /^https:\/\//.test(src.url) ? '<p><a href="'+esc(src.url).replace(/"/g,"&quot;")+'" target="_blank" rel="noopener noreferrer" style="color:var(--cyan)">'+esc(src.label)+'</a>'+(c.reviewed?' ('+esc(c.reviewed)+')':'')+'</p>' : '')+'</div></div>';
+    }).join('')+
+    '<p style="margin-top:14px;font-size:12px;color:var(--tx2)">Codes, bundling and units use saved CMS data, and all lines are treated as one date of service. Live rows are read from the payer\'s own site now, and each quote is matched to the page. Open the link before you rely on it. How often a service can be repeated over months or years is not checked.</p></div>';
 }
 
 function formPayer(){
