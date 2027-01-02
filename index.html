@@ -1397,6 +1397,8 @@ function formClaim(){
     '<div id="cc_stateWrap">'+fld("State",'<select id="cc_state" class="nx-sel" onchange="ccStale()"><option value="">-- Select --</option>'+
       CC_STATES.map(function(s){ return '<option value="'+s.toLowerCase()+'">'+s+'</option>'; }).join('')+'</select>')+'</div>'+
     fld("Month of Service",'<input id="cc_month" type="month" class="nx-inp" style="color-scheme:dark" value="'+month+'" placeholder="YYYY-MM" onchange="ccStale()">')+
+    fld("Place of Service",'<select id="cc_pos" aria-label="Place of Service" class="nx-sel" onchange="ccStale()"><option value="">-- Select --</option>'+
+      [["11","Office"],["24","Ambulatory surgery center"],["22","On-campus outpatient hospital"],["19","Off-campus outpatient hospital"],["21","Inpatient hospital"],["23","Emergency room"],["02","Telehealth, not at home"],["10","Telehealth, at home"],["12","Home"],["20","Urgent care"],["31","Skilled nursing facility"],["49","Independent clinic"],["81","Independent lab"]].map(function(p){return '<option value="'+p[0]+'">'+p[0]+' - '+p[1]+'</option>';}).join("")+'</select>')+
     '<div><div class="flbl">Procedures</div><div id="ccLines">'+ccLineHtml()+'</div>'+
     '<button type="button" class="sec-btn" style="color:var(--tx2)" onclick="ccAddLine()">+ Add a procedure</button></div>'+
     runBtn("&#9989; Check Claim","runClaimCheck");
@@ -1427,7 +1429,7 @@ function ccError(msg){
 }
 function ccRead(){
   var type = gv("cc_type"), medicare = type==="medicare";
-  return {type:type, payer:medicare?"":gv("cc_payer"), state:medicare||type==="medicaid"?gv("cc_state"):"", month:gv("cc_month"),
+  return {type:type, payer:medicare?"":gv("cc_payer"), state:medicare||type==="medicaid"?gv("cc_state"):"", month:gv("cc_month"), pos:gv("cc_pos"),
     lines:Array.prototype.map.call(document.querySelectorAll("#ccLines .cc-line"), function(row){
       var o = {};
       row.querySelectorAll("input").forEach(function(el){ o[el.getAttribute("data-k")] = el.value.trim(); });
@@ -1489,7 +1491,7 @@ function ccDraw(rows, claim){
         (c.action ? '<p class="cc-do">'+esc(c.action)+'</p>' : '')+
         (src && /^https:\/\//.test(src.url) ? '<p><a href="'+esc(src.url).replace(/"/g,"&quot;")+'" target="_blank" rel="noopener noreferrer" style="color:var(--cyan)">'+esc(src.label)+'</a>'+(c.reviewed?' ('+esc(c.reviewed)+')':'')+'</p>' : '')+'</div></div>';
     }).join('')+
-    '<p style="margin-top:14px;font-size:12px;color:var(--tx2)">Codes, bundling and units use saved CMS data, and all lines are treated as one date of service. Live rows are read from the payer\'s own site now, and each quote is matched to the page. Open the link before you rely on it. How often a service can be repeated over months or years is not checked.</p></div>';
+    '<p style="margin-top:14px;font-size:12px;color:var(--tx2)">Codes, bundling, units and place of service use saved CMS data, and all lines are treated as one date of service. Live rows are read from the payer\'s own site now, and each quote is matched to the page. Open the link before you rely on it. How often a service can be repeated over months or years is not checked.</p></div>';
 }
 
 function formPayer(){
