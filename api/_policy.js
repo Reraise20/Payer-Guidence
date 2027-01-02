@@ -197,6 +197,21 @@ const SETUPS = [
     lists: [{ name: "fully insured list", link: /\/pa-codes-fully-insured[^/]*\.pdf/i }, { name: "other ASO list", link: /\/pa-codes-other-aso[^/]*\.pdf/i }],
     note: "Fully insured cards show TDI. Inpatient stays can still need approval." }
 ];
+// ── Coverage policies, payer by payer ───────────────────────────────────────
+// Payers that link every coverage policy from one page. The AI only picks which titles to open.
+// Whether a policy names the code is checked here, in the policy itself.
+//   always: policies to open every time.  skip: links that are not about coverage for these plans.
+const LIBRARIES = [
+  { re: /united|uhc/i, not: /surest|oxford|river valley|exchange|west\b|umr/i, types: ["commercial"], name: "UHC commercial",
+    page: "https://www.uhcprovider.com/en/policies-protocols/commercial-policies/commercial-medical-drug-policies.html",
+    link: /\/policies\/comm-medical-drug\/[^/?#]+\.pdf$/i, always: /omnibus-codes/i, skip: /site-(of-)?(service|care)|-soc\.pdf|update-bulletin/i, skipText: /(oxford|uhc ?west|surest) only/i, min: 80,
+    // UHC ran a GI endoscopy review program with its own guidelines. It ended, and UHC took the guidelines down.
+    retired: { codes: c => /^9111[0-3]$/.test(c) || (+c >= 43233 && +c <= 43259) || c === "43266" || c === "43270" || (+c >= 45378 && +c <= 45398), notDx: /\bZ(00\.0|12\.1|15\.06|80\.0|83\.7)/i, skip: /preventive care/i,
+      found: "UHC ended its review program for EGD, colonoscopy and capsule endoscopy on October 1, 2026, and its guidelines are no longer online. No other UHC commercial coverage policy for this use of ",
+      action: "Make sure the chart supports the reason for the test. If unsure, check in the UHC provider portal.",
+      source: { label: "UHC notice: GI endoscopy advance notification ends", url: "https://www.uhcprovider.com/en/resource-library/news/2026/gi-endoscopy-advance-notification.html" } },
+    none: "UHC may decide these with InterQual criteria, which it does not publish. Check in the UHC provider portal." }
+];
 const MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split(" ");
 const ym = (y, m) => (y < 100 ? 2000 + +y : +y) * 100 + +m;
 // The start month in a file name, as 202701.
@@ -261,6 +276,32 @@ async function livePolicy({ kind, type, payer, state, cpt, dx, month, pos = "" }
     if (on.length) { docs = on.map(l => l.doc); if (lists.length > 1) where = " Listed on: " + on.map(l => l.name).join(", ") + "." + (on.length < open.length ? " Not on: " + open.filter(l => !on.includes(l)).map(l => l.name).join(", ") + "." : ""); }
     else if (complete) { docs = open.map(l => l.doc); current = docs[0]; }
   }
+  // First choice for coverage: the payer's own policy list.
+  const lib = kind === "policy" && LIBRARIES.find(x => x.types.includes(type) && x.re.test(payer) && !x.not.test(payer));
+  if (lib) {
+    const fetchOne = u => open(u, hosts, t0 + 40000, trail).catch(e => { trail.push("failed " + e.message.slice(0, 40)); return null; });
+    const index = await fetchOne(lib.page) || await fetchOne(lib.page);
+    const all = [...new Map((index?.links || []).filter(l => lib.link.test(l.url) && !lib.skip.test(l.url) && !lib.skipText.test(l.text)).map(l => [l.url, { url: l.url, text: l.text.replace(/\s*[\u2013\u2014-]\s*Commercial and Individual.*$/i, "").slice(0, 110) || spaced(l.url.split("/").pop()) }])).values()];
+    if (all.length >= lib.min) {
+      const choice = await gemini("CPT or HCPCS code " + cpt + ". Diagnosis: " + dx + ".\nFirst name the service this code describes. Then pick every policy title below that could be the insurer's coverage policy for that exact service, or for the wider group of procedures it belongs to, best first, up to 6. A title may name a group, such as surgery of one body part. Pick none if nothing is close.\nReturn JSON: {\"service\":\"short plain name\",\"picks\":[1,2]}\n\n" + all.map((l, i) => (i + 1) + ". " + l.text).join("\n"), { until: t0 + 45000 }).then(x => json(x.text)).catch(() => null);
+      if (choice) {
+        service = String(choice.service || "").slice(0, 90);
+        const picks = (Array.isArray(choice.picks) ? choice.picks : []).map(n => all[+n - 1]).filter(Boolean).slice(0, 6);
+        const want = [...new Map([...picks, ...all.filter(l => lib.always.test(l.url))].map(l => [l.url, l])).values()];
+        const got = (await Promise.all(want.map(async l => { const d = await open(l.url, hosts, t0 + 70000, trail).catch(() => null); return d && !d.links ? { ...d, title: l.text } : null; }))).filter(Boolean);
+        const gone = lib.retired && lib.retired.codes(cpt) && !lib.retired.notDx.test(dx) ? lib.retired : null;
+        const on = got.filter(d => listed(d.text, cpt) && !(gone && gone.skip.test(d.title)));
+        log("library", { payer, cpt, ms: Date.now() - t0, trail, policies: all.length, service, opened: got.map(d => ({ t: d.title, chars: d.text.length, listed: on.includes(d) })), missed: want.length - got.length });
+        if (on.length) docs = on.slice(0, 3);
+        else if (gone && got.length === want.length) return save({ status: "unknown", service, found: gone.found + cpt + " was found.", action: gone.action, source: gone.source });
+        else if (got.length) {
+          const closest = got.filter(d => !lib.always.test(d.url)), out = { status: "unknown", service, found: "No " + lib.name + " coverage policy naming " + cpt + " was found. " + (closest.length ? "Closest checked: " + closest.slice(0, 3).map(d => d.title).join("; ") + "." : "None of its " + all.length + " policy titles looked close."),
+            action: lib.none, source: closest[0] ? { label: "Closest policy: " + closest[0].title, url: closest[0].url } : { label: lib.name + " policy list", url: lib.page } };
+          return got.length === want.length ? save(out) : { ...out, action: "One policy did not open. Try again in a minute. " + lib.none };
+        }
+      }
+    }
+  }
   if (!docs) {
   const ask1 = kind === "auth"
     ? "Search Google now: does " + name + " require prior authorization or precertification for CPT " + cpt + (state ? " in " + state : "") + "? Find the payer's current prior authorization or precertification code list on " + site + "."
@@ -321,7 +362,7 @@ async function livePolicy({ kind, type, payer, state, cpt, dx, month, pos = "" }
   const rules = kind === "auth"
     ? '"status": "required" if the page says this CPT needs prior authorization or precertification for these plans, "required_if" if it is needed only in some settings or plans, such as an outpatient hospital (say which in why), "not_required" if the page says it does not, ' +
       '"not_listed" if page 1 is the payer\'s full list for these plans and neither the code, a range that includes it, nor the service by name is on it, "unclear" otherwise. For "not_listed", quote the title of the list.'
-    : '"status": "not_covered" if the payer calls this CPT or service not covered, not medically necessary, experimental, investigational or unproven for this use; "covered_if" if it is covered only when conditions are met; "covered" if it is covered with no conditions; "unclear" otherwise.\n' +
+    : '"status": "not_covered" if the payer calls this CPT or service not covered, not medically necessary, experimental, investigational or unproven for this use; "covered_if" if it is covered only when conditions are met; "covered" if it is covered with no conditions; "unclear" otherwise. If the page says the conditions are in outside criteria, such as InterQual or MCG, use "covered_if", quote that sentence, and leave needs empty.\n' +
       '"dxFits": "yes" if the diagnosis is a condition the payer covers this service for, "no" if it clearly is not, "unsure" otherwise.\n' +
       '"needs": for "covered_if" only, up to 6 short plain-English things the chart must show, each under 20 words, keeping every number and time limit exactly. "anyOne": true if the chart needs only one of them, false if it needs all.';
   const prompt =
@@ -379,6 +420,9 @@ async function livePolicy({ kind, type, payer, state, cpt, dx, month, pos = "" }
     }
     return { ...base, status: "unknown", found: why || "The page does not say clearly whether " + cpt + " needs prior authorization.", action: "Check the payer's portal before billing." };
   }
+  // A policy that started after the month of service may not be the one that applied.
+  if (lib && startOf(doc.text) > +month.replace("-", "")) { const note2 = "This version started after the month of service. Ask for the earlier one."; if (/^covered/.test(a.status)) return { ...base, status: "look", found: why, action: note2 }; }
+  if (a.status === "covered_if" && /interqual|\bmcg\b/i.test(quote)) return save({ ...base, status: "look", found: why || payer + " covers " + cpt + " only when outside criteria are met.", action: "The criteria are in " + (/interqual/i.test(quote) ? "InterQual" : "MCG") + ", not in this policy. Check them in the payer's portal." });
   const needs = (Array.isArray(a.needs) ? a.needs : []).map(n => String(n).replace(/\s+/g, " ").trim().slice(0, 180)).filter(Boolean).slice(0, 6);
   const quoteNo = NEGATIVE.test(quote);
   if (a.status === "not_covered" && (quoteNo || headNo || lead)) return save({ ...base, status: "fix", found: why || payer + " does not cover " + cpt + ".", action: "Expect a denial. Read the policy before billing." });
