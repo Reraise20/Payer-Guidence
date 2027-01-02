@@ -7,8 +7,7 @@
 // So a made-up policy, link or quote can never reach the biller.
 
 const GEMINI = "https://generativelanguage.googleapis.com/v1beta/models";
-// Searching needs speed, reading needs care. Each list is tried in order.
-const SEARCH_MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-2.5-flash-lite"];
+// Each list is tried in order.
 const READ_MODELS = [process.env.GEMINI_POLICY_MODEL, "gemini-3.8-flash", "gemini-3.5-flash-lite"].filter(Boolean);
 const log = (msg, data) => console.log(JSON.stringify({ level: "info", ts: new Date().toISOString(), msg: "live policy " + msg, ...data }));
 
@@ -39,10 +38,10 @@ function allowedFor(payer) {
 class Gap extends Error {}   // a plain reason the biller can read
 
 // ── Gemini ─────────────────────────────────────────────────────────────────
-async function gemini(prompt, { search, until }) {
+async function gemini(prompt, { search, until, models }) {
   if (!process.env.GEMINI_API_KEY) throw new Gap("The live search is not set up here: the Gemini key is missing.");
   let last = "";
-  for (const model of search ? SEARCH_MODELS : READ_MODELS) {
+  for (const model of models || READ_MODELS) {
     const left = until - Date.now();
     if (left < 4000) break;
     try {
@@ -60,8 +59,9 @@ async function gemini(prompt, { search, until }) {
       const c = (await r.json()).candidates?.[0];
       const text = (c?.content?.parts || []).filter(p => p.text && !p.thought).map(p => p.text).join("");
       const links = (c?.groundingMetadata?.groundingChunks || []).map(g => g?.web?.uri).filter(Boolean);
-      if (text || links.length) return { text, links, model };
-      last += model + " empty; ";
+      // A "search" without result links means the model answered from memory. That does not count.
+      if (search ? links.length : text) return { text, links, model, queries: c?.groundingMetadata?.webSearchQueries || [] };
+      last += model + (search ? " did not search; " : " empty; ");
     } catch (e) { last += model + " " + e.message + "; "; }
   }
   console.error(JSON.stringify({ level: "error", ts: new Date().toISOString(), msg: "live policy gemini", error: last }));
@@ -70,16 +70,16 @@ async function gemini(prompt, { search, until }) {
 
 // ── Opening a page ──────────────────────────────────────────────────────────
 const MAX = 20 * 1024 * 1024;
-async function open(raw, hosts, until) {
+async function open(raw, hosts, until, trail = []) {
   let u = new URL(raw);
   for (let hop = 0; hop < 7; hop++) {
     if (u.protocol === "http:") u.protocol = "https:";
     const host = u.hostname.toLowerCase();
-    if (u.protocol !== "https:" || u.port || u.username || !(within(host, hosts) || (host === SEARCH_HOP && hop < 2))) return null;
+    if (u.protocol !== "https:" || u.port || u.username || !(within(host, hosts) || (host === SEARCH_HOP && hop < 2))) { trail.push("other site " + host); return null; }
     const r = await fetch(u, { redirect: "manual", signal: AbortSignal.timeout(Math.max(1000, Math.min(until - Date.now(), 14000))),
       headers: { "User-Agent": "Mozilla/5.0 (compatible; PayerIQ-Pro/1.0)", Accept: "text/html,application/pdf;q=0.9,*/*;q=0.5" } });
     if (r.status >= 300 && r.status < 400 && r.headers.get("location")) { u = new URL(r.headers.get("location"), u); continue; }
-    if (!r.ok || host === SEARCH_HOP) return null;
+    if (!r.ok || host === SEARCH_HOP) { trail.push(r.status + " " + host + u.pathname.slice(0, 60)); return null; }
     const parts = []; let size = 0;
     for await (const c of r.body) { size += c.length; if (size > MAX) return null; parts.push(c); }
     const bytes = Buffer.concat(parts);
@@ -147,23 +147,32 @@ async function livePolicy({ kind, type, payer, state, cpt, dx, month }) {
   const key = [kind, type, payer, state, cpt, dx, month].join("|").toLowerCase(), hit = cache.get(key);
   if (hit && Date.now() - hit.at < 6 * 3600e3) return hit.value;
   const t0 = Date.now(), until = t0 + 120000, hosts = allowedFor(payer), site = hosts === HOSTS ? "the payer's own official website" : hosts.join(" or ");
-  const want = kind === "auth"
-    ? "the payer's official prior authorization (precertification) list or requirement that covers CPT " + cpt
-    : "the payer's official medical policy, clinical policy bulletin or coverage policy that lists CPT " + cpt;
-  const found = await gemini(
-    "Use Google Search to find " + want + " for " + payer + " " + PLAN[type] + " plans" + (state ? " in " + state : "") + ".\n" +
-    "Search by the CPT code and also by the name of the service it describes. Only pages on " + site + " count. Prefer the current version for " + PLAN[type] + " plans and prefer the page or PDF that holds the actual text or code list, not a search page or an index.\n" +
-    'Reply with JSON only: {"service":"short plain name of CPT ' + cpt + '","urls":["up to 5 direct links, best first"]}',
-    { search: true, until: until - 50000 });
-  const t1 = Date.now();
-  const service = String(json(found.text)?.service || "").slice(0, 90);
-  const urls = [...new Set([...(json(found.text)?.urls || []), ...(found.text.match(/https:\/\/[^\s"'<>)\]]+/g) || []), ...found.links].map(String))].slice(0, 9);
+  const name = payer + " " + PLAN[type], sites = (hosts === HOSTS ? [] : hosts.slice(0, 2)).map(h => "site:" + h).join(" OR ");
+  const ask1 = kind === "auth"
+    ? "Search Google now: does " + name + " require prior authorization or precertification for CPT " + cpt + (state ? " in " + state : "") + "? Find the payer's current prior authorization or precertification code list on " + site + "."
+    : "Search Google now: what is the " + name + " medical policy for CPT " + cpt + "? Find the payer's current clinical policy or coverage policy on " + site + " that lists this code.";
+  const ask2 = kind === "auth"
+    ? "Search Google for: " + sites + " " + name + " prior authorization list CPT codes " + month.slice(0, 4) + " pdf " + cpt
+    : "First work out the name of the service CPT " + cpt + " describes. Then search Google for: " + sites + " " + name + " policy, followed by that service name and " + cpt;
+  const tail = "\nYou must use Google Search; do not answer from memory. Cite the pages you find. End with one line: SERVICE: the short plain name of CPT " + cpt + ".";
+  // Two differently worded searches at once: either one can find the page.
+  const searches = (await Promise.allSettled([
+    gemini(ask1 + tail, { search: true, until: until - 55000, models: ["gemini-3.8-flash", "gemini-2.5-flash"] }),
+    gemini(ask2 + tail, { search: true, until: until - 55000, models: ["gemini-3.5-flash-lite", "gemini-3.8-flash"] })
+  ]));
+  const done = searches.filter(x => x.status === "fulfilled").map(x => x.value);
+  if (!done.length) throw searches[0].reason;
+  const t1 = Date.now(), service = done.map(d => (d.text.match(/SERVICE:\s*\**\s*([^\n*]{3,90})/i) || [])[1]).find(Boolean) || "";
+  const typed = done.flatMap(d => d.text.match(/https:\/\/[^\s"'<>)\]]+/g) || []);
+  const mixed = []; for (let i = 0; i < 12; i++) for (const d of done) if (d.links[i]) mixed.push(d.links[i]);
+  const urls = [...new Set([...mixed.slice(0, 14), ...typed.slice(0, 4)])];
 
-  const opened = (await Promise.all(urls.map(u => open(u, hosts, until - 42000).catch(() => null)))).filter(Boolean);
+  const trail = [];
+  const opened = (await Promise.all(urls.map(u => open(u, hosts, until - 42000, trail).catch(e => { trail.push("failed " + e.message.slice(0, 40)); return null; })))).filter(Boolean);
   const unique = [...new Map(opened.map(d => [d.url, d])).values()];
   const docs = unique.filter(d => mentions(d.text, cpt) && !wrongPlan(d, type) && (kind !== "auth" || /prior auth|pre-?cert|preauth/i.test(d.text))).slice(0, 3);
   const host = u => { try { return new URL(u).hostname + new URL(u).pathname.slice(0, 70); } catch { return "?"; } };
-  log("search", { kind, payer, cpt, model: found.model, searchMs: t1 - t0, openMs: Date.now() - t1, tried: urls.map(host), opened: unique.map(d => ({ u: host(d.url), chars: d.text.length, hasCode: mentions(d.text, cpt), wrongPlan: wrongPlan(d, type) })) });
+  log("search", { kind, payer, cpt, model: done.map(d => d.model).join("+"), queries: done.flatMap(d => d.queries).slice(0, 8), searchMs: t1 - t0, openMs: Date.now() - t1, tried: urls.length, trail, opened: unique.map(d => ({ u: host(d.url), chars: d.text.length, hasCode: mentions(d.text, cpt), wrongPlan: wrongPlan(d, type) })) });
   const save = value => { if (cache.size > 300) cache.delete(cache.keys().next().value); cache.set(key, { at: Date.now(), value }); return value; };
   const label = d => d.title || decodeURIComponent(d.url.split("/").filter(Boolean).pop()).replace(/[-_]+/g, " ").slice(0, 90);
 
