@@ -1404,7 +1404,7 @@ function formClaim(){
 function ccTypeChange(){
   var medicare = gv("cc_type")==="medicare";
   document.getElementById("cc_payerWrap").style.display = medicare ? "none" : "";
-  document.getElementById("cc_stateWrap").style.display = medicare ? "" : "none";
+  document.getElementById("cc_stateWrap").style.display = medicare || gv("cc_type")==="medicaid" ? "" : "none";
   ccStale();
 }
 function ccAddLine(){
@@ -1427,7 +1427,7 @@ function ccError(msg){
 }
 function ccRead(){
   var type = gv("cc_type"), medicare = type==="medicare";
-  return {type:type, payer:medicare?"":gv("cc_payer"), state:medicare?gv("cc_state"):"", month:gv("cc_month"),
+  return {type:type, payer:medicare?"":gv("cc_payer"), state:medicare||type==="medicaid"?gv("cc_state"):"", month:gv("cc_month"),
     lines:Array.prototype.map.call(document.querySelectorAll("#ccLines .cc-line"), function(row){
       var o = {};
       row.querySelectorAll("input").forEach(function(el){ o[el.getAttribute("data-k")] = el.value.trim(); });

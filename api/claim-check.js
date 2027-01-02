@@ -17,7 +17,7 @@
 //   pfs_releases, pfs_codes      CMS physician fee schedule codes
 //   coverage_*, coverage_lookup  Medicare local coverage policies (weekly)
 
-const { livePolicy, Gap } = require("./_policy.js");
+const { livePolicy, Gap, STATES } = require("./_policy.js");
 
 const NCCI_PAGE = "https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-procedure-procedure-ptp-edits";
 const PFS_PAGE  = "https://www.cms.gov/medicare/payment/fee-schedules/physician/pfs-relative-value-files";
@@ -70,6 +70,7 @@ function readClaim(b) {
   if (!TYPES.includes(c.type)) return { error: "Choose a payer type." };
   if (c.type !== "medicare" && !c.payer) return { error: "Choose a payer." };
   if (c.type === "medicare" && !STATE_MACS.some(m => m[2].includes(c.state))) return { error: "Choose the state. Medicare coverage policies depend on it." };
+  if (c.type === "medicaid" && !Object.hasOwn(STATES, c.state)) return { error: "Choose the state. Each state has its own Medicaid rules." };
   if (!/^20\d\d-(0[1-9]|1[0-2])$/.test(c.month)) return { error: "Choose the month of service." };
   const raw = Array.isArray(b.lines) ? b.lines : [];
   if (!raw.length) return { error: "Add at least one procedure." };
