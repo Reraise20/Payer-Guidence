@@ -278,6 +278,14 @@ async function checkNecessity(c) {
 module.exports = async (req, res) => {
   res.setHeader("Content-Type", "application/json");
   res.setHeader("Cache-Control", "no-store");
+  // TEMP-PROBE: preview only, remove before merge.
+  if (process.env.VERCEL_ENV === "preview" && req.method === "GET" && req.query.payer) {
+    const q = req.query, t0 = Date.now(), logs = [], real = console.log;
+    console.log = x => { logs.push(String(x).slice(0, 3500)); real(x); };
+    const rows = await Promise.all(String(q.cpt).split(",").map(c => { const [cpt, dx] = c.split(":"); return livePolicy({ kind: q.kind || "policy", type: q.type || "commercial", payer: q.payer, state: q.state || "", cpt, dx, month: "2027-01", pos: "24" }).catch(e => ({ status: "ERR", found: e.message })).then(r => ({ cpt, ms: Date.now() - t0, ...r })); }));
+    console.log = real;
+    return res.status(200).json({ rows, logs: q.log ? logs.filter(l => new RegExp(q.log).test(l)) : undefined });
+  }
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
     return res.status(405).json({ error: "Method not allowed" });
