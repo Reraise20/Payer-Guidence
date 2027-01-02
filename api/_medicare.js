@@ -30,7 +30,8 @@ function find(text, code) {
   for (const m of text.matchAll(new RegExp("(?<![0-9A-Z])" + code + "(?![0-9A-Z])", "g"))) {
     const before = text.slice(Math.max(0, m.index - 12), m.index), after = text.slice(m.index, m.index + 1200);
     const note = /(\bCPT|\bHCPCS|\bcodes?|\band|\bor|,|-)\s*$/i.test(before);
-    if (note && /\bremoved\b/i.test(after)) { gone = true; continue; }
+    // "Removed" has to be about this code, so it must come before the next CPT or HCPCS note.
+    if (note && /^(?:(?!\b(?:CPT|HCPCS)\b)[\s\S])*?\bremoved\b/.test(after)) { gone = true; continue; }
     const hit = { at: m.index, note, row: text.slice(m.index, m.index + 200).split("\n")[0].replace(/\s+/g, " ").replace(/^(\w{5})[a-z]\b/, "$1").trim() };
     if (!note) return hit;   // the code's own row
     named = named || hit;    // only named in a sentence so far
