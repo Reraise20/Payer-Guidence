@@ -238,8 +238,8 @@ async function livePolicy({ kind, type, payer, state, cpt, dx, month }) {
   if (!docs.length) {
     const other = unique.find(d => listed(d.text, cpt) && unfit(d) && (kind === "auth" || !authList(d)));
     if (other) {
-      const med = /medicaid/i.test(other.title + other.text.slice(0, 2500)), st = statesOf(other).map(n => STATES[n]).join(", ");
-      return { status: "unknown", service, found: "No " + name + (kind === "auth" ? " prior auth list" : " policy") + " naming " + cpt + " was found. " + (med ? "A Medicaid" + (st ? " (" + st + ")" : "") + " document" : "A document for another plan type") + " does name it, but it does not apply to this claim.",
+      const dual = dualOnly(other), med = !dual && /medicaid/i.test(other.title + other.text.slice(0, 2500)), st = statesOf(other).map(n => STATES[n]).join(", ");
+      return { status: "unknown", service, found: "No " + name + (kind === "auth" ? " prior auth list" : " policy") + " naming " + cpt + " was found. " + (med ? "A Medicaid" + (st ? " (" + st + ")" : "") + " document" : dual ? "A list for a dual Medicare-Medicaid plan" : "A document for another plan type") + " does name it, but it does not apply to this claim.",
         action: "If the patient has that plan, change the payer type" + (med ? " and state" : "") + " above and check again.", source: { label: "Other plan: " + label(other), url: other.url } };
     }
     const near = unique.find(d => !unfit(d));
