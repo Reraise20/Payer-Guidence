@@ -281,8 +281,8 @@ async function openLists(setup, month, hosts, until, trail) {
 }
 // ── Finding any payer's own policy list ─────────────────────────────────────
 const LIST_PAGE = /(medical|clinical|coverage|corporate|utilization)[\s\w&,/-]{0,40}(polic|guideline|bulletin|criteria)|polic(y|ies)[\s\w-]{0,20}(list|index|library|manual|search)|full[- ]list|alphabetical|(\b|_)a ?(-|to|_) ?z\b|active polic|by (category|subject|title)|^[a-z]$|^(i )?(continue|accept|agree)/i;
-const NOT_LIST = /draft|pending|proposed|retired|drug|pharm|formulary|\bcnf_|behavio|dental|vision|reimburs|payment|privacy|news|bulletin-archive|archive|login|sign ?in|career|\.(pdf|docx?|xlsx?|zip|jpg|png)($|\?)/i;
-const OTHER_TOPIC = /draft|pending|proposed|\/cnf|drug|pharm|formulary|behavio|dental|reimburs|payment-polic|\/news|archive|retired/i;
+const NOT_LIST = /upcoming|draft|pending|proposed|retired|drug|pharm|formulary|\bcnf_|behavio|dental|vision|reimburs|payment|privacy|news|bulletin-archive|archive|login|sign ?in|career|\.(pdf|docx?|xlsx?|zip|jpg|png)($|\?)/i;
+const OTHER_TOPIC = /upcoming|draft|pending|proposed|\/cnf|drug|pharm|formulary|behavio|dental|reimburs|payment-polic|\/news|archive|retired/i;
 const folder = u => { try { const x = new URL(u); return x.hostname + x.pathname.replace(/[^/]*\/?$/, ""); } catch { return ""; } };
 const found = new Map();
 // Search finds the page, then links are followed until the payer's long list of policies turns up.
@@ -297,7 +297,7 @@ async function savedPage(key, fresh) {
   } catch { return null; }
 }
 function findList(o) {
-  const key = (o.payer + "|" + o.type + "|" + o.state).toLowerCase(), hit = found.get(key);
+  const key = ("v2|" + o.payer + "|" + o.type + "|" + o.state).toLowerCase(), hit = found.get(key);
   if (hit && Date.now() - hit.at < 6 * 3600e3) return hit.list;
   // Every code on the claim shares one search for the list.
   const list = (async () => {
@@ -444,7 +444,7 @@ async function livePolicy({ kind, type, payer, state, cpt, dx, month, pos = "" }
   const old = d => /\b(codes?|list)\b/i.test(spaced(label(d))) && dateOf(d.url) > 0 && dateOf(d.url) < +month.replace("-", "") - 100;
   // Fee schedules, unit limits and auth lists name thousands of codes but say nothing about coverage.
   const UNCOVERED = /\beiu\b|experimental|investigational|unproven|non ?covered/i;
-  const notPolicy = d => { const at = spaced(label(d)) + " " + spaced(d.url.split("/").slice(-3).join(" ")); return d.links && /^(our |all )?(medical|clinical|coverage)( coverage)? (policies|guidelines)\b/i.test(label(d)) || !UNCOVERED.test(at) && (/\bdraft|proposed|fee schedule|code list|\bmatrix\b|prior ?auth|precert|\bpa (codes?|lookup|list)\b|units? of service|reimbursement information|professional schedules|newsletter|policy updates?\b/i.test(at) || codeCount(d.text) > 500); };
+  const notPolicy = d => { const at = spaced(label(d)).replace(/([a-z])([A-Z])/g, "$1 $2") + " " + spaced(d.url.split("/").slice(-3).join(" ")); return d.links && /^(our |all )?(medical|clinical|coverage)( coverage)? (policies|guidelines)\b/i.test(label(d)) || !UNCOVERED.test(at) && (/\bdraft|proposed|upcoming|ambulatory ?surger(y|ies)|site of (service|care)|fee schedule|code list|\bmatrix\b|prior ?auth|precert|\bpa (codes?|lookup|list)\b|units? of service|reimbursement information|professional schedules|newsletter|policy updates?\b/i.test(at) || codeCount(d.text) > 500); };
     // Old versions stay online. With no date from the last three years, a page cannot speak for this claim.
   const stale = d => { const y = [...d.text.matchAll(/(?<!\d)20[0-3]\d(?!\d)|(?<=\b\d{1,2}\/(?:\d{1,2}\/)?)\d\d(?![\d/])/g)].map(m => m[0].length === 2 ? 2000 + +m[0] : +m[0]).filter(n => n <= +year); return y.length > 0 && Math.max(...y) < +year - 2; };
   // eviCore and Carelon write for many insurers. Use theirs only if it names this payer and is not long replaced.
@@ -559,6 +559,8 @@ async function livePolicy({ kind, type, payer, state, cpt, dx, month, pos = "" }
   if (a.status === "covered_if" && /interqual|\bmcg\b/i.test(quote)) return save({ ...base, status: "look", found: why || payer + " covers " + cpt + " only when outside criteria are met.", action: "The criteria are in " + (/interqual/i.test(quote) ? "InterQual" : "MCG") + ", not in this policy. Check them in the payer's portal." });
   const needs = (Array.isArray(a.needs) ? a.needs : []).map(n => String(n).replace(/\s+/g, " ").trim().slice(0, 180)).filter(Boolean).slice(0, 6);
   const quoteNo = NEGATIVE.test(quote);
+  // "Not covered for all other indications" turns on the diagnosis. A biller must look, since another documented one may fit.
+  if (a.status === "not_covered" && /(?<!and )(?<!or )(all|any) other (indications|conditions|uses|diagnos)/i.test(quote)) return save({ ...base, status: "look", found: why, action: "The policy covers this only for certain reasons, and " + dx + " does not seem to be one. Check the notes. Only bill what is documented." });
   if (a.status === "not_covered" && (quoteNo || headNo || lead)) return save({ ...base, status: "fix", found: why || payer + " does not cover " + cpt + ".", action: "Expect a denial. Read the policy before billing." });
   if (a.status === "not_covered" || (/^covered/.test(a.status) && headNo)) return { ...base, status: "look", found: "The policy has mixed wording about " + cpt + ". " + why, action: "Read the policy before billing." };
   if (a.status === "covered_if") return save({ ...base, status: "look", needs, found: why, action: a.dxFits === "no" ? "The policy does not seem to cover it for " + dx + ". Check the notes. Only bill what is documented." : a.anyOne === true && needs.length > 1 ? "The chart needs to show at least one of these." : "Confirm the chart shows what the policy asks for." });
