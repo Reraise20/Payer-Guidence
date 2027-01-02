@@ -1449,7 +1449,7 @@ function renderClaimCheck(d, claim){
   var skipped = (d.notChecked||[]).join(", ").toLowerCase();
   var top = {fix:["Fix first","This claim is likely to deny as entered."], look:["Check before sending","Something needs confirming first."],
     ok:["No problems found","Every check ran and passed. This is not a payment guarantee."],
-    partial:["No problems found so far","Not fully checked: "+skipped+"."],
+    partial:["Not fully checked","No problem in the checks that ran. Still to check: "+skipped+"."],
     unknown:["Can't confirm","A code or rule could not be looked up, so the tool will not guess."]};
   var tag = {fix:"Fix first", look:"Check", ok:"Passed", unknown:"Can't confirm", skip:"Not checked"};
   var t = top[d.verdict];

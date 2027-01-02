@@ -179,6 +179,34 @@ async function checkNecessity(c) {
   return out.filter(o => { const k = o.status + o.found; return seen.has(k) ? false : seen.add(k); });
 }
 
+// ── 4. What the team already recorded (Payer KB and denial log) ─────────────
+// Exact payer name only: "Aetna" and "Aetna Medicare Advantage" follow different rules.
+async function checkHistory(c, cpts) {
+  const same = v => String(v || "").trim().toLowerCase() === (c.type === "medicare" ? "medicare" : c.payer.toLowerCase());
+  const [kb, log] = await Promise.all([
+    db("payer_kb?select=payer,auth_cpts,patterns,notes,updated_at"),
+    db("denial_log?select=payer,code,cpt,outcome,logged_at&order=logged_at.desc&limit=1000")
+  ]);
+  const has = (text, cpt) => new RegExp("(^|[^A-Z0-9])" + cpt + "([^A-Z0-9]|$)", "i").test(text || "");
+  const out = [];
+  for (const cpt of cpts) {
+    for (const k of kb.filter(x => same(x.payer))) {
+      // Rows made automatically from the denial log would repeat the count below.
+      if (/^created automatically from denial log/i.test(k.notes || "")) continue;
+      if (!has(k.auth_cpts, cpt) && !has(k.patterns, cpt) && !has(k.notes, cpt)) continue;
+      out.push({ status: "look", found: "Your Payer KB has a note for " + k.payer + " and " + cpt + (k.updated_at ? " (" + String(k.updated_at).slice(0, 10) + ")" : "") + ": " + ([k.notes, k.patterns].filter(Boolean).join(" ") || "listed under prior auth codes."),
+        action: "Read this before sending. It is a team note, not a payer rule." });
+    }
+    const rows = log.filter(x => same(x.payer) && has(x.cpt, cpt));
+    if (rows.length) {
+      const lost = rows.filter(x => x.outcome === "lost").length, won = rows.filter(x => x.outcome === "won").length;
+      out.push({ status: "look", found: "Your team logged " + rows.length + (rows.length > 1 ? " denials" : " denial") + " for " + cpt + " with this payer: " + list(uniq(rows.map(x => x.code))) + "." + (won + lost ? " Appeals won: " + won + ", lost: " + lost + "." : ""),
+        action: "Fix what caused the earlier denial before sending." });
+    }
+  }
+  return out;
+}
+
 const PRIOR_AUTH = c => [{ status: "skip", found: c.type === "medicare" ? "The Medicare prior authorization lists are not loaded." : "No saved prior auth list for " + c.payer + ".", action: "Check the payer's portal before billing." }];
 
 module.exports = async (req, res) => {
@@ -204,7 +232,8 @@ module.exports = async (req, res) => {
     run("Codes", () => checkCodes(claim, cpts)),
     run("Bundling", () => checkBundling(claim, cpts)),
     run("Medical necessity", () => checkNecessity(claim)),
-    run("Prior auth", async () => PRIOR_AUTH(claim))
+    run("Prior auth", async () => PRIOR_AUTH(claim)),
+    run("Team history", () => checkHistory(claim, cpts))
   ]);
   const checks = groups.flat();
   const notChecked = groups.filter(g => g.some(x => x.status === "skip")).map(g => g[0].name);
