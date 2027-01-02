@@ -279,7 +279,7 @@ module.exports = async (req, res) => {
   res.setHeader("Content-Type", "application/json");
   res.setHeader("Cache-Control", "no-store");
   // TEMP-PROBE: preview only, remove before merge.
-  if (process.env.VERCEL_ENV === "preview" && req.method === "GET" && /^https:\/\/[a-z0-9.-]*(cigna|molinahealthcare|molinaclinicalpolicy|hcsc|bcbstx|bcbsfl)\.com\//.test(req.query.raw || "")) {
+  if (process.env.VERCEL_ENV === "preview" && req.method === "GET" && /^https:\/\/[a-z0-9.-]*(priorityhealth|careoregon|cigna|molinahealthcare|molinaclinicalpolicy|hcsc|bcbstx|bcbsfl)\.(com|org)\//.test(req.query.raw || "")) {
     const r = await fetch(req.query.raw, { headers: { "User-Agent": "Mozilla/5.0 (compatible; PayerIQ-Pro/1.0)" } }), t = await r.text(), a = +req.query.at || 0;
     return res.status(200).json({ s: r.status, url: r.url, type: r.headers.get("content-type"), len: t.length, hits: req.query.re ? [...t.matchAll(new RegExp(req.query.re, "gi"))].slice(0, 40).map(m => t.slice(Math.max(0, m.index - 80), m.index + 220)) : undefined, text: req.query.re ? undefined : t.slice(a, a + 6000) });
   }

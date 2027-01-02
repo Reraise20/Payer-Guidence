@@ -186,8 +186,10 @@ function trim(text, code, cap) {
 const PLAN = { commercial: "commercial", ma: "Medicare Advantage", medicaid: "Medicaid", medicare: "Original Medicare" };
 function wrongPlan(doc, type) {
   if (type === "commercial" && /\/medadv|medicare-advantage/i.test(doc.url)) return true;
-  const top = (doc.title + " " + doc.text.slice(0, 2500)), med = /medicaid|chip\b|community plan/i.test(top + doc.url), com = /commercial/i.test(top), ma = /medicare advantage|medicare and d-?snp|\bMAPD?\b/i.test(top + " " + decodeURIComponent(doc.url).replace(/[-_+]/g, " "));
-  if (type === "commercial") return (med || ma) && !com;
+  const top = (doc.title + " " + doc.text.slice(0, 2500)).replace(/centers for medicare (and|&) medicaid/gi, "CMS"), med = /medicaid|chip\b|community plan/i.test(top + doc.url), com = /commercial/i.test(top), ma = /medicare advantage|medicare and d-?snp|\bMAPD?\b/i.test(top + " " + decodeURIComponent(doc.url).replace(/[-_+]/g, " "));
+  // A commercial policy may mention Medicare Advantage in passing. Its name, address or heading must say so.
+  const maOnly = ma && (/medicare|\bMAPD?\b/i.test(doc.title + " " + decodeURIComponent(doc.url).replace(/[-_+]/g, " ")) || /medicare/i.test(top.slice(0, 500)) || /(applies|apply|applicable) (only )?to [^.]{0,60}medicare advantage/i.test(top));
+  if (type === "commercial") return (med || maOnly) && !com;
   if (type === "ma") return med && !ma;
   if (type === "medicaid") return !med && (com || ma);
   return false;
@@ -313,8 +315,9 @@ function findList(o) {
   return list;
 }
 async function lookForList({ payer, type, state, name, hosts, site, seeds, search, until, trail }) {
-  const q = !search ? Promise.reject(new Error("not needed")) : gemini("Search Google now: on " + site + ", which page lists all of the " + name + " medical policies or clinical coverage policies, such as an A to Z index or a full list? Cite the pages you find and write out the full https address of the best one.\nYou must use Google Search; do not answer from memory.", { search: true, until: Math.min(until, Date.now() + 25000), models: ["gemini-3.8-flash", "gemini-2.5-flash"] });
-  const s = await q.catch(() => null) || { text: "", links: [], names: [] };
+  const ask = "Search Google now: on " + site + ", which page lists all of the " + name + " medical policies or clinical coverage policies, such as an A to Z index or a full list? Cite the pages you find and write out the full https address of the best one.\nYou must use Google Search; do not answer from memory.";
+  // Two models at once, and the first good answer wins: either one can hang.
+  const s = search && await Promise.any(["gemini-3.8-flash", "gemini-3.5-flash-lite"].map(m => gemini(ask, { search: true, until: Math.min(until, Date.now() + 20000), models: [m] }))).catch(() => null) || { text: "", links: [], names: [] };
   if (!hosts.length) hosts = siteNames([s], payer, state);
   if (!hosts.length) return null;
   const seen = new Set(), pages = [], get = async u => { seen.add(u); const d = await open(u, hosts, until, trail).catch(e => { trail.push("failed " + e.message.slice(0, 40)); return null; }); if (d && d.links) { if (pages.some(x => x.url === d.url)) return; seen.add(d.url); pages.push(d); } };
@@ -440,7 +443,9 @@ async function livePolicy({ kind, type, payer, state, cpt, dx, month, pos = "" }
   // Fee schedules, unit limits and auth lists name thousands of codes but say nothing about coverage.
   const UNCOVERED = /\beiu\b|experimental|investigational|unproven|non ?covered/i;
   const notPolicy = d => { const at = spaced(label(d)) + " " + spaced(d.url.split("/").slice(-3).join(" ")); return d.links && /^(our |all )?(medical|clinical|coverage)( coverage)? (policies|guidelines)\b/i.test(label(d)) || !UNCOVERED.test(at) && (/fee schedule|\bmatrix\b|prior ?auth|precert|\bpa (codes?|lookup|list)\b|units? of service|reimbursement information|professional schedules|newsletter|policy updates?\b/i.test(at) || codeCount(d.text) > 500); };
-  const named = unique.filter(d => d !== current && listed(d.text, cpt) && !unfit(d) && (kind === "auth" ? /prior auth|pre-?cert|preauth/i.test(d.text) : !authList(d) && !old(d) && !notPolicy(d)));
+    // eviCore and Carelon write for many insurers. Use theirs only if it names this payer and is not long replaced.
+  const vendor = d => /evicore|carelon/i.test(new URL(d.url).hostname) && (!payer.toLowerCase().split(/[^a-z]+/).some(w => w.length > 4 && (label(d) + d.text.slice(0, 3000)).toLowerCase().includes(w)) || (dateOf(d.url) > 0 && dateOf(d.url) < +month.replace("-", "") - 100));
+  const named = unique.filter(d => d !== current && listed(d.text, cpt) && !unfit(d) && (kind === "auth" ? /prior auth|pre-?cert|preauth/i.test(d.text) : !authList(d) && !old(d) && !notPolicy(d) && !vendor(d)));
   if (kind === "policy") named.sort((a, b) => (codeCount(a.text) > 500) - (codeCount(b.text) > 500));
   docs = (current ? [current, ...named] : named).slice(0, 3);
   log("search", { kind, payer, cpt, model: done.map(d => d.model).join("+"), queries: done.flatMap(d => d.queries).slice(0, 8), searchMs: t1 - t0, openMs: Date.now() - t1, tried: urls.length, trail, opened: unique.map(d => ({ u: host(d.url), chars: d.text.length, hasCode: mentions(d.text, cpt), wrongPlan: wrongPlan(d, type), wrongState: wrongState(d, type, state) })), list: current && { u: host(current.url), codes: codeCount(current.text), listed: listed(current.text, cpt) } });
