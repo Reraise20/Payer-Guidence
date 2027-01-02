@@ -17,7 +17,7 @@
 //   pfs_releases, pfs_codes      CMS physician fee schedule codes
 //   coverage_*, coverage_lookup  Medicare local coverage policies (weekly)
 
-const { livePolicy, Gap, STATES } = require("./_policy.js");
+const { livePolicy, Gap, STATES, POS } = require("./_policy.js");
 
 const NCCI_PAGE = "https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-procedure-procedure-ptp-edits";
 const MUE_PAGE  = "https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-medically-unlikely-edits-mues";
@@ -67,11 +67,12 @@ async function db(path, body) {
 }
 
 function readClaim(b) {
-  const c = { type: String(b.type || ""), payer: String(b.payer || "").trim().slice(0, 120), state: String(b.state || "").trim().toLowerCase(), month: String(b.month || "") };
+  const c = { type: String(b.type || ""), payer: String(b.payer || "").trim().slice(0, 120), state: String(b.state || "").trim().toLowerCase(), month: String(b.month || ""), pos: String(b.pos || "") };
   if (!TYPES.includes(c.type)) return { error: "Choose a payer type." };
   if (c.type !== "medicare" && !c.payer) return { error: "Choose a payer." };
   if (c.type === "medicare" && !STATE_MACS.some(m => m[2].includes(c.state))) return { error: "Choose the state. Medicare coverage policies depend on it." };
   if (c.type === "medicaid" && !Object.hasOwn(STATES, c.state)) return { error: "Choose the state. Each state has its own Medicaid rules." };
+  if (c.pos && !Object.hasOwn(POS, c.pos)) return { error: "Choose a place of service from the list." };
   if (!/^20\d\d-(0[1-9]|1[0-2])$/.test(c.month)) return { error: "Choose the month of service." };
   const raw = Array.isArray(b.lines) ? b.lines : [];
   if (!raw.length) return { error: "Add at least one procedure." };
@@ -237,7 +238,7 @@ module.exports = async (req, res) => {
     const name = kind === "auth" ? "Prior auth" : "Medical necessity";
     try {
       const dx = uniq(claim.lines.filter(l => l.cpt === cpt).flatMap(l => l.dx)).join(", ");
-      return res.status(200).json({ name, cpt, live: true, ...(await livePolicy({ kind, type: claim.type, payer: claim.type === "medicare" ? "Original Medicare" : claim.payer.replace(/[^\w &.,'()\/-]/g, ""), state: claim.state, cpt, dx, month: claim.month })) });
+      return res.status(200).json({ name, cpt, live: true, ...(await livePolicy({ kind, type: claim.type, payer: claim.type === "medicare" ? "Original Medicare" : claim.payer.replace(/[^\w &.,'()\/-]/g, ""), state: claim.state, cpt, dx, month: claim.month, pos: claim.pos })) });
     } catch (err) {
       if (!(err instanceof Gap)) console.error(JSON.stringify({ level: "error", ts: new Date().toISOString(), msg: "claim-check live " + kind, error: err.message }));
       return res.status(200).json({ name, cpt, live: true, status: "unknown", found: err instanceof Gap ? err.message : "The live policy check did not finish.", action: "Try again in a minute, or check the payer's site." });

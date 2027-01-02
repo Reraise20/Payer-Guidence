@@ -1397,6 +1397,8 @@ function formClaim(){
     '<div id="cc_stateWrap">'+fld("State",'<select id="cc_state" class="nx-sel" onchange="ccStale()"><option value="">-- Select --</option>'+
       CC_STATES.map(function(s){ return '<option value="'+s.toLowerCase()+'">'+s+'</option>'; }).join('')+'</select>')+'</div>'+
     fld("Month of Service",'<input id="cc_month" type="month" class="nx-inp" style="color-scheme:dark" value="'+month+'" placeholder="YYYY-MM" onchange="ccStale()">')+
+    fld("Place of Service",'<select id="cc_pos" aria-label="Place of Service" class="nx-sel" onchange="ccStale()"><option value="">-- Select --</option>'+
+      [["11","Office"],["24","Ambulatory surgery center"],["22","On-campus outpatient hospital"],["19","Off-campus outpatient hospital"],["21","Inpatient hospital"],["23","Emergency room"],["02","Telehealth, not at home"],["10","Telehealth, at home"],["12","Home"],["20","Urgent care"],["31","Skilled nursing facility"],["49","Independent clinic"],["81","Independent lab"]].map(function(p){return '<option value="'+p[0]+'">'+p[0]+' - '+p[1]+'</option>';}).join("")+'</select>')+
     '<div><div class="flbl">Procedures</div><div id="ccLines">'+ccLineHtml()+'</div>'+
     '<button type="button" class="sec-btn" style="color:var(--tx2)" onclick="ccAddLine()">+ Add a procedure</button></div>'+
     runBtn("&#9989; Check Claim","runClaimCheck");
@@ -1427,7 +1429,7 @@ function ccError(msg){
 }
 function ccRead(){
   var type = gv("cc_type"), medicare = type==="medicare";
-  return {type:type, payer:medicare?"":gv("cc_payer"), state:medicare||type==="medicaid"?gv("cc_state"):"", month:gv("cc_month"),
+  return {type:type, payer:medicare?"":gv("cc_payer"), state:medicare||type==="medicaid"?gv("cc_state"):"", month:gv("cc_month"), pos:gv("cc_pos"),
     lines:Array.prototype.map.call(document.querySelectorAll("#ccLines .cc-line"), function(row){
       var o = {};
       row.querySelectorAll("input").forEach(function(el){ o[el.getAttribute("data-k")] = el.value.trim(); });
