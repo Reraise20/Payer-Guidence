@@ -1473,7 +1473,7 @@ function ccDraw(rows, claim){
   var tag = {fix:"Fix first", look:"Check", ok:"Passed", unknown:"Can't confirm", skip:"Not checked", wait:"Searching…"};
   function any(s){ return rows.some(function(r){ return r.status===s; }); }
   var v = any("fix") ? "fix" : any("wait") ? "wait" : any("look") ? "look" : any("unknown") ? "unknown" : any("skip") ? "partial" : "ok";
-  var t = {fix:["Fix first","This claim is likely to deny as entered."], wait:["Checking live policies…","This can take up to a minute."],
+  var t = {fix:["Fix first","This claim is likely to deny as entered."], wait:["Checking live policies…","This can take a minute or two."],
     look:["Check before sending","Something needs confirming first."], unknown:["Can't confirm","No rule was broken, but something could not be confirmed."],
     partial:["Not fully checked","No problem in the checks that ran."], ok:["No problems found","Every check ran and passed. This is not a payment guarantee."]}[v];
   var also = v==="fix" && any("wait") ? " Still checking live policies…" : v!=="unknown" && any("unknown") ? " Some parts could not be confirmed." : "";

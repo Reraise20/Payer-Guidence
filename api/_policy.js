@@ -7,7 +7,10 @@
 // So a made-up policy, link or quote can never reach the biller.
 
 const GEMINI = "https://generativelanguage.googleapis.com/v1beta/models";
-const MODELS = () => [...new Set([process.env.GEMINI_POLICY_MODEL, "gemini-3.8-flash", process.env.GEMINI_MODEL, "gemini-2.5-flash-lite"].filter(Boolean))].slice(0, 3);
+// Searching needs speed, reading needs care. Each list is tried in order.
+const SEARCH_MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-2.5-flash-lite"];
+const READ_MODELS = [process.env.GEMINI_POLICY_MODEL, "gemini-3.8-flash", "gemini-3.5-flash-lite"].filter(Boolean);
+const log = (msg, data) => console.log(JSON.stringify({ level: "info", ts: new Date().toISOString(), msg: "live policy " + msg, ...data }));
 
 const HOSTS = [
   "aetna.com", "cigna.com", "evernorth.com", "uhcprovider.com", "humana.com", "evicore.com", "carelonmedicalbenefitsmanagement.com", "availity.com",
@@ -39,7 +42,7 @@ class Gap extends Error {}   // a plain reason the biller can read
 async function gemini(prompt, { search, until }) {
   if (!process.env.GEMINI_API_KEY) throw new Gap("The live search is not set up here: the Gemini key is missing.");
   let last = "";
-  for (const model of MODELS()) {
+  for (const model of search ? SEARCH_MODELS : READ_MODELS) {
     const left = until - Date.now();
     if (left < 4000) break;
     try {
@@ -49,17 +52,17 @@ async function gemini(prompt, { search, until }) {
         body: JSON.stringify({
           contents: [{ role: "user", parts: [{ text: prompt }] }],
           ...(search ? { tools: [{ googleSearch: {} }] } : {}),
-          generationConfig: { temperature: 0, maxOutputTokens: 8000, ...(search ? {} : { responseMimeType: "application/json" }) }
+          generationConfig: { temperature: 0, maxOutputTokens: 8000, ...(/^gemini-[3-9]/.test(model) ? { thinkingConfig: { thinkingLevel: "low" } } : {}), ...(search ? {} : { responseMimeType: "application/json" }) }
         }),
-        signal: AbortSignal.timeout(Math.min(left, 30000))
+        signal: AbortSignal.timeout(Math.min(left, 40000))
       });
-      if (!r.ok) { last = model + " " + r.status + " " + (await r.text()).slice(0, 160); continue; }
+      if (!r.ok) { last += model + " " + r.status + " " + (await r.text()).slice(0, 200) + "; "; continue; }
       const c = (await r.json()).candidates?.[0];
       const text = (c?.content?.parts || []).filter(p => p.text && !p.thought).map(p => p.text).join("");
       const links = (c?.groundingMetadata?.groundingChunks || []).map(g => g?.web?.uri).filter(Boolean);
-      if (text || links.length) return { text, links };
-      last = model + " empty";
-    } catch (e) { last = model + " " + e.message; }
+      if (text || links.length) return { text, links, model };
+      last += model + " empty; ";
+    } catch (e) { last += model + " " + e.message + "; "; }
   }
   console.error(JSON.stringify({ level: "error", ts: new Date().toISOString(), msg: "live policy gemini", error: last }));
   throw new Gap(/ 429 /.test(last) ? "The live search has reached its usage limit." : "The live search did not answer.");
@@ -143,7 +146,7 @@ const cache = new Map();
 async function livePolicy({ kind, type, payer, state, cpt, dx, month }) {
   const key = [kind, type, payer, state, cpt, dx, month].join("|").toLowerCase(), hit = cache.get(key);
   if (hit && Date.now() - hit.at < 6 * 3600e3) return hit.value;
-  const until = Date.now() + 56000, hosts = allowedFor(payer), site = hosts === HOSTS ? "the payer's own official website" : hosts.join(" or ");
+  const t0 = Date.now(), until = t0 + 120000, hosts = allowedFor(payer), site = hosts === HOSTS ? "the payer's own official website" : hosts.join(" or ");
   const want = kind === "auth"
     ? "the payer's official prior authorization (precertification) list or requirement that covers CPT " + cpt
     : "the payer's official medical policy, clinical policy bulletin or coverage policy that lists CPT " + cpt;
@@ -151,13 +154,16 @@ async function livePolicy({ kind, type, payer, state, cpt, dx, month }) {
     "Use Google Search to find " + want + " for " + payer + " " + PLAN[type] + " plans" + (state ? " in " + state : "") + ".\n" +
     "Search by the CPT code and also by the name of the service it describes. Only pages on " + site + " count. Prefer the current version for " + PLAN[type] + " plans and prefer the page or PDF that holds the actual text or code list, not a search page or an index.\n" +
     'Reply with JSON only: {"service":"short plain name of CPT ' + cpt + '","urls":["up to 5 direct links, best first"]}',
-    { search: true, until: until - 24000 });
+    { search: true, until: until - 50000 });
+  const t1 = Date.now();
   const service = String(json(found.text)?.service || "").slice(0, 90);
   const urls = [...new Set([...(json(found.text)?.urls || []), ...(found.text.match(/https:\/\/[^\s"'<>)\]]+/g) || []), ...found.links].map(String))].slice(0, 9);
 
-  const opened = (await Promise.all(urls.map(u => open(u, hosts, until - 16000).catch(() => null)))).filter(Boolean);
+  const opened = (await Promise.all(urls.map(u => open(u, hosts, until - 42000).catch(() => null)))).filter(Boolean);
   const unique = [...new Map(opened.map(d => [d.url, d])).values()];
   const docs = unique.filter(d => mentions(d.text, cpt) && !wrongPlan(d, type) && (kind !== "auth" || /prior auth|pre-?cert|preauth/i.test(d.text))).slice(0, 3);
+  const host = u => { try { return new URL(u).hostname + new URL(u).pathname.slice(0, 70); } catch { return "?"; } };
+  log("search", { kind, payer, cpt, model: found.model, searchMs: t1 - t0, openMs: Date.now() - t1, tried: urls.map(host), opened: unique.map(d => ({ u: host(d.url), chars: d.text.length, hasCode: mentions(d.text, cpt), wrongPlan: wrongPlan(d, type) })) });
   const save = value => { if (cache.size > 300) cache.delete(cache.keys().next().value); cache.set(key, { at: Date.now(), value }); return value; };
   const label = d => d.title || decodeURIComponent(d.url.split("/").filter(Boolean).pop()).replace(/[-_]+/g, " ").slice(0, 90);
 
@@ -183,6 +189,7 @@ async function livePolicy({ kind, type, payer, state, cpt, dx, month }) {
     docs.map((d, i) => "===== PAGE " + (i + 1) + ": " + label(d) + " =====\n" + trim(d.text, cpt, cap)).join("\n\n"),
     { until });
   const a = json(ask.text), doc = docs[(+a?.page || 1) - 1] || docs[0];
+  log("read", { kind, payer, cpt, model: ask.model, totalMs: Date.now() - t0, status: a?.status, proven: !!a && norm(doc.text).includes(norm(a.quote)) });
   const source = { label: label(doc), url: doc.url };
   const quote = String(a?.quote || "").replace(/\s+/g, " ").trim().slice(0, 420);
   const proven = norm(quote).length >= 12 && norm(doc.text).includes(norm(quote));
