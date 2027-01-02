@@ -114,12 +114,17 @@ async function open(raw, hosts, until, trail = []) {
       return { url: u.href, title: "", text: text.join("\n") };
     }
     const html = bytes.toString("utf8");
+    // A short page that only forwards the browser somewhere else.
+    const forward = html.length < 3000 && html.match(/<meta[^>]+http-equiv\s*=\s*["']?refresh[^>]+url\s*=\s*["']?([^"'>\s]+)/i);
+    if (forward) { u = new URL(decode(forward[1]), u); continue; }
     return { url: u.href, title: plain((html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || ""), text: toText(html), links: linksIn(html, u) };
   }
   return null;
 }
 const VAGUE = /^(pdf|view|open|download|read more|learn more|link|here|click here|\W*)$/i;
-const linksIn = (html, base) => [...html.matchAll(/<a\b[^>]*?href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)].slice(0, 1500).flatMap(m => { try { const text = plain(m[2]); return [{ url: new URL(decode(m[1]), base).href, text: VAGUE.test(text) ? plain(html.slice(Math.max(0, m.index - 400), m.index).replace(/^[^<]*>/, "")).slice(-110) : text, vague: VAGUE.test(text) }]; } catch { return []; } });
+// Some sites keep their list as data inside the page instead of ready-made links.
+const unpack = html => html.replace(/\\u003c/gi, "<").replace(/\\u003e/gi, ">").replace(/\\u0026/gi, "&").replace(/\\"/g, '"').replace(/\\[nrt]/g, " ").replace(/\\\//g, "/");
+const linksIn = (page, base) => { const html = /\\u003ca\b|<a\b[^>]*href=\\"/i.test(page) ? unpack(page) : page; return [...html.matchAll(/<a\b[^>]*?href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)].slice(0, 1500).flatMap(m => { try { const text = plain(m[2]); return [{ url: new URL(decode(m[1]).replace(/^-\/media\//, "/-/media/"), base).href, text: VAGUE.test(text) ? plain(html.slice(Math.max(0, m.index - 400), m.index).replace(/^[^<]*>/, "")).slice(-110) : text, vague: VAGUE.test(text) }]; } catch { return []; } }); };
 const ENT = { nbsp: " ", amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", ndash: "-", mdash: "-", rsquo: "'", lsquo: "'", ldquo: '"', rdquo: '"', reg: "", trade: "" };
 const decode = s => s.replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Math.min(+n, 0x10ffff))).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(Math.min(parseInt(n, 16), 0x10ffff))).replace(/&([a-z]+);/gi, (m, n) => ENT[n.toLowerCase()] ?? m);
 const plain = s => decode(s.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
@@ -400,7 +405,11 @@ async function livePolicy({ kind, type, payer, state, cpt, dx, month, pos = "" }
     .sort((a, b) => listed(b.text, cpt) - listed(a.text, cpt) || codeCount(b.text) - codeCount(a.text))[0] || null;
   // A code list more than a year older than the service says nothing about today.
   const old = d => /\b(codes?|list)\b/i.test(spaced(label(d))) && dateOf(d.url) > 0 && dateOf(d.url) < +month.replace("-", "") - 100;
-  const named = unique.filter(d => d !== current && listed(d.text, cpt) && !unfit(d) && (kind === "auth" ? /prior auth|pre-?cert|preauth/i.test(d.text) : !authList(d) && !old(d)));
+  // Fee schedules, unit limits and auth lists name thousands of codes but say nothing about coverage.
+  const UNCOVERED = /\beiu\b|experimental|investigational|unproven|non ?covered/i;
+  const notPolicy = d => { const at = spaced(label(d)) + " " + spaced(d.url.split("/").slice(-3).join(" ")); return !UNCOVERED.test(at) && (/fee schedule|\bmatrix\b|prior ?auth|precert|\bpa (codes?|lookup|list)\b|units? of service|reimbursement information|professional schedules|newsletter|policy updates?\b/i.test(at) || codeCount(d.text) > 500); };
+  const named = unique.filter(d => d !== current && listed(d.text, cpt) && !unfit(d) && (kind === "auth" ? /prior auth|pre-?cert|preauth/i.test(d.text) : !authList(d) && !old(d) && !notPolicy(d)));
+  if (kind === "policy") named.sort((a, b) => (codeCount(a.text) > 500) - (codeCount(b.text) > 500));
   docs = (current ? [current, ...named] : named).slice(0, 3);
   log("search", { kind, payer, cpt, model: done.map(d => d.model).join("+"), queries: done.flatMap(d => d.queries).slice(0, 8), searchMs: t1 - t0, openMs: Date.now() - t1, tried: urls.length, trail, opened: unique.map(d => ({ u: host(d.url), chars: d.text.length, hasCode: mentions(d.text, cpt), wrongPlan: wrongPlan(d, type), wrongState: wrongState(d, type, state) })), list: current && { u: host(current.url), codes: codeCount(current.text), listed: listed(current.text, cpt) } });
 
