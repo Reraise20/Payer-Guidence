@@ -125,7 +125,8 @@ function leadIn(text, code) {
   }
   return null;
 }
-const codeCount = text => new Set(text.match(/(?<![\dA-Z-])(?:[A-Z]\d{4}|\d{5})(?![\dA-Z-])/g) || []).size;
+// Procedure codes only. Drug lists are long too, but a surgery would never be on one.
+const codeCount = text => new Set(text.match(/(?<![\dA-Z$.,-])[1-9]\d{4}(?![\dA-Z])/g) || []).size;
 
 // The closest line above the code that says whether the codes under it are covered.
 function headingFor(text, code) {
@@ -171,6 +172,11 @@ const wrongState = (doc, type, state) => { if (type !== "medicaid" || !state) re
 
 // Pages where a payer links its current prior auth lists. Read live every time, so a new list is picked up by itself.
 const AUTH_INDEX = [[/aetna/i, ["https://www.aetna.com/health-care-professionals/precertification/precertification-lists.html"]]];
+// Humana names its Medicare Advantage medical list by start date (January or July). Drugs are on a separate list.
+function humanaList(payer, type, month) {
+  if (type !== "ma" || !/humana/i.test(payer) || /care ?plus/i.test(payer)) return "";
+  return "https://assets.humana.com/is/content/humana/FINAL_Medicare%20and%20DSNP%20Prior%20Authorization%20and%20Notification%20List%20-%20" + (+month.slice(5) < 7 ? 1 : 7) + "-1-" + month.slice(0, 4) + "pdf";
+}
 const AUTH_LINK = /prior[-_ ]?auth|pre[-_ ]?auth|pre[-_ ]?cert|\bpal\b/i, NOT_MEDICAL = /behavio|\bbh\b|drug|pharm|medication[-_ ]?list|formulary/i;
 
 const json = t => { const m = String(t).match(/\{[\s\S]*\}/); try { return JSON.parse(m ? m[0] : t); } catch { return null; } };
@@ -200,7 +206,8 @@ async function livePolicy({ kind, type, payer, state, cpt, dx, month }) {
   const typed = done.flatMap(d => d.text.match(/https:\/\/[^\s"'<>)\]]+/g) || []);
   const mixed = []; for (let i = 0; i < 12; i++) for (const d of done) if (d.links[i]) mixed.push(d.links[i]);
   const index = kind === "auth" && type !== "medicaid" ? AUTH_INDEX.filter(x => x[0].test(payer)).flatMap(x => x[1]) : [];
-  const urls = [...new Set([...index, ...mixed.slice(0, 14), ...typed.slice(0, 4)])];
+  const direct = kind === "auth" ? humanaList(payer, type, month) : "";
+  const urls = [...new Set([...index, ...(direct ? [direct] : []), ...mixed.slice(0, 14), ...typed.slice(0, 4)])];
 
   const trail = [];
   const openAll = async list => (await Promise.all(list.map(u => open(u, hosts, until - 42000, trail).catch(e => { trail.push("failed " + e.message.slice(0, 40)); return null; })))).filter(Boolean);
@@ -214,14 +221,18 @@ async function livePolicy({ kind, type, payer, state, cpt, dx, month }) {
   const unique = [...new Map(opened.map(d => [d.url, d])).values()];
   const label = d => d.title || decodeURIComponent(d.url.split("/").filter(Boolean).pop()).replace(/[-_]+/g, " ").slice(0, 90);
   const authList = d => AUTH_LINK.test(spaced(label(d))) || /prior authorization (and notification )?list|precertification list/i.test(d.text.slice(0, 800));
-  const unfit = d => wrongPlan(d, type) || wrongState(d, type, state);
+  const dualOnly = d => /\b(dual|d-?snp)\b/i.test(spaced(label(d))) && !/medicare/i.test(spaced(label(d)));
+  const sister = d => /humana/i.test(payer) && !/care ?plus/i.test(payer) && /care ?plus/i.test(d.text.slice(0, 3000));   // CarePlus files sit on Humana's site
+  const unfit = d => wrongPlan(d, type) || wrongState(d, type, state) || dualOnly(d) || sister(d);
   // A full medical list for the year of service. If the code is not in it, that is an answer too.
-  const current = kind !== "auth" ? null : unique.filter(d => !d.links && authList(d) && !unfit(d) && !NOT_MEDICAL.test(spaced(label(d))) && new RegExp("\\b" + year + "\\b").test(spaced(d.url) + " " + d.title + " " + d.text.slice(0, 400)) && codeCount(d.text) >= 40)
-    .sort((a, b) => listed(b.text, cpt) - listed(a.text, cpt) || codeCount(b.text) - codeCount(a.text))[0] || null;
+  const current = kind !== "auth" ? null : unique.filter(d => !d.links && authList(d) && !unfit(d) && !NOT_MEDICAL.test(spaced(label(d))) && new RegExp("\\b" + year + "\\b").test(spaced(d.url) + " " + d.title + " " + d.text.slice(0, 400)) && codeCount(d.text) >= 60)
+    .sort((a, b) => (b.url === direct) - (a.url === direct) || listed(b.text, cpt) - listed(a.text, cpt) || codeCount(b.text) - codeCount(a.text))[0] || null;
+  // Only the list a payer's own index page points to is complete enough to prove a code is absent.
+  const official = !!current && (current.url === direct && /^\d{5}$/.test(cpt)) || !!current && opened.some(d => (d.links || []).some(l => l.url === current.url) && index.includes(d.url));
   const named = unique.filter(d => d !== current && listed(d.text, cpt) && !unfit(d) && (kind === "auth" ? /prior auth|pre-?cert|preauth/i.test(d.text) : !authList(d)));
   const docs = (current ? [current, ...named] : named).slice(0, 3);
   const host = u => { try { return new URL(u).hostname + new URL(u).pathname.slice(0, 70); } catch { return "?"; } };
-  log("search", { kind, payer, cpt, model: done.map(d => d.model).join("+"), queries: done.flatMap(d => d.queries).slice(0, 8), searchMs: t1 - t0, openMs: Date.now() - t1, tried: urls.length, trail, opened: unique.map(d => ({ u: host(d.url), chars: d.text.length, hasCode: mentions(d.text, cpt), wrongPlan: wrongPlan(d, type), wrongState: wrongState(d, type, state) })), list: current && { u: host(current.url), codes: codeCount(current.text), listed: listed(current.text, cpt) } });
+  log("search", { kind, payer, cpt, model: done.map(d => d.model).join("+"), queries: done.flatMap(d => d.queries).slice(0, 8), searchMs: t1 - t0, openMs: Date.now() - t1, tried: urls.length, trail, opened: unique.map(d => ({ u: host(d.url), chars: d.text.length, hasCode: mentions(d.text, cpt), wrongPlan: wrongPlan(d, type), wrongState: wrongState(d, type, state) })), list: current && { u: host(current.url), official, codes: codeCount(current.text), listed: listed(current.text, cpt) } });
   const save = value => { if (cache.size > 300) cache.delete(cache.keys().next().value); cache.set(key, { at: Date.now(), value }); return value; };
 
   if (!docs.length) {
@@ -287,6 +298,7 @@ async function livePolicy({ kind, type, payer, state, cpt, dx, month }) {
     if (a.status === "required") return save({ ...base, status: "look", found: why || cpt + " needs prior authorization.", action: "Confirm the approval covers this CPT, place and date, and put the number in box 23." });
     if (a.status === "required_if") return save({ ...base, status: "look", found: why || cpt + " needs prior authorization in some settings.", action: "Check the place of service and the plan. If auth applies, put the number in box 23." });
     // The code's absence is checked here too, not just by the AI.
+    if (absent && !official) return { ...base, quote: "", status: "unknown", found: cpt + " is not on the " + payer + " list that was opened, but " + payer + " may keep other lists.", action: "Check the payer's portal before billing." };
     if (a.status === "not_listed" && doc === current && !listed(current.text, cpt)) return save({ ...base, quote: "", status: "ok", found: cpt + " is not on " + payer + "'s " + year + " prior authorization list.", action: "Inpatient stays, out-of-network providers and some plans can still need approval." });
     if (a.status === "not_required") return save({ ...base, status: "ok", found: why || cpt + " does not need prior authorization." });
     return { ...base, status: "unknown", found: why || "The page does not say clearly whether " + cpt + " needs prior authorization.", action: "Check the payer's portal before billing." };
