@@ -270,6 +270,9 @@ input[type="date"]{color-scheme:dark;}
 .cc-row p.cc-do{color:var(--tx);font-weight:600;}
 .cc-tag{align-self:start;border-radius:6px;padding:4px 6px;font-size:12px;font-weight:600;text-align:center;}
 .cc-fix{background:#b3203c;color:#fff;}.cc-look{background:#ffb800;color:#1d1500;}.cc-ok{background:#00a878;color:#00150f;}.cc-unknown{background:#3b4c60;color:#fff;}.cc-partial{background:#0f5f8a;color:#fff;}.cc-skip{background:transparent;color:var(--tx2);border:1px solid #3b4c60;}
+.cc-live{font-size:11px;font-weight:600;color:var(--green);border:1px solid var(--green);border-radius:5px;padding:1px 6px;margin-left:6px;}
+.cc-row p.cc-quote{border-left:2px solid var(--cyan);padding-left:10px;margin:6px 0;color:var(--tx);}
+.cc-needs{margin:6px 0 6px 18px;font-size:13px;line-height:1.6;color:var(--tx2);}
 </style>
 </head>
 <body>
@@ -1373,7 +1376,8 @@ function formVerdict(){
 }
 
 // ─── Check a Claim (pre-bill) ─────────────────────────────────────────────
-// Results come from CMS data through /api/claim-check, never from AI.
+// Codes and bundling come from saved CMS data. Coverage for payers other than Original Medicare, and
+// prior auth, are looked up live on the payer's site; those rows fill in as each answer arrives.
 var CC_STATES = ["Alabama","Alaska","Arizona","Arkansas","California","Colorado","Connecticut","Delaware","District of Columbia","Florida","Georgia","Hawaii","Idaho","Illinois","Indiana","Iowa","Kansas","Kentucky","Louisiana","Maine","Maryland","Massachusetts","Michigan","Minnesota","Mississippi","Missouri","Montana","Nebraska","Nevada","New Hampshire","New Jersey","New Mexico","New York","North Carolina","North Dakota","Ohio","Oklahoma","Oregon","Pennsylvania","Puerto Rico","Rhode Island","South Carolina","South Dakota","Tennessee","Texas","Utah","Vermont","Virginia","Washington","West Virginia","Wisconsin","Wyoming"];
 var CC_SEQ = 0;
 
@@ -1446,29 +1450,46 @@ function runClaimCheck(){
     .finally(function(){ S.loading = false; var b = document.getElementById("runBtn"); if(b) b.disabled = false; });
 }
 function renderClaimCheck(d, claim){
-  var skipped = (d.notChecked||[]).join(", ").toLowerCase();
-  var top = {fix:["Fix first","This claim is likely to deny as entered."], look:["Check before sending","Something needs confirming first."],
-    ok:["No problems found","Every check ran and passed. This is not a payment guarantee."],
-    partial:["Not fully checked","No problem in the checks that ran. Still to check: "+skipped+"."],
-    unknown:["Can't confirm","A code or rule could not be looked up, so the tool will not guess."]};
-  var tag = {fix:"Fix first", look:"Check", ok:"Passed", unknown:"Can't confirm", skip:"Not checked"};
-  var t = top[d.verdict];
-  if(!t || !Array.isArray(d.checks)){ ccError("Unexpected response from the server."); return; }
-  document.getElementById("respPanel").innerHTML = '<div class="resp-box fadeup cc-result">'+
-    '<div class="cc-top cc-'+d.verdict+'"><h2>'+t[0]+'</h2><p>'+esc(t[1])+(skipped && d.verdict!=="partial" ? ' Not fully checked: '+esc(skipped)+'.' : '')+'</p></div>'+
-    d.checks.map(function(c){
-      var st = tag[c.status] ? c.status : "unknown", src = c.source;
-      return '<div class="cc-row"><span class="cc-tag cc-'+st+'">'+tag[st]+'</span><div><strong>'+esc(c.name)+'</strong><p>'+esc(c.found)+'</p>'+
+  if(!Array.isArray(d.checks) || !Array.isArray(d.live)){ ccError("Unexpected response from the server."); return; }
+  var run = ++CC_SEQ, body = JSON.stringify(claim);
+  var rows = d.checks.concat(d.live.map(function(l){
+    return {name:l.name, cpt:l.cpt, kind:l.kind, live:true, status:"wait", found:"Searching the payer's published "+(l.kind==="auth"?"prior auth rules":"policy")+" for "+l.cpt+"…"};
+  }));
+  S.ccRun = run;
+  ccDraw(rows, claim);
+  rows.forEach(function(row, i){
+    if(row.status!=="wait") return;
+    fetch("/api/claim-check", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(Object.assign({live:row.kind, cpt:row.cpt}, claim))})
+      .then(function(r){ return r.json().then(function(x){ if(!r.ok) throw new Error(x.error); return x; }); })
+      .catch(function(){ return {name:row.name, cpt:row.cpt, live:true, status:"unknown", found:"The live check for "+row.cpt+" did not finish.", action:"Try again in a minute, or check the payer's site."}; })
+      .then(function(x){
+        // Drop answers for a claim that was edited, or for a tab that was closed.
+        if(S.ccRun!==run || S.mod!=="claim" || JSON.stringify(ccRead())!==body || !document.querySelector("#respPanel .cc-result")) return;
+        rows[i] = x; ccDraw(rows, claim);
+      });
+  });
+}
+function ccDraw(rows, claim){
+  var tag = {fix:"Fix first", look:"Check", ok:"Passed", unknown:"Can't confirm", skip:"Not checked", wait:"Searching…"};
+  function any(s){ return rows.some(function(r){ return r.status===s; }); }
+  var v = any("fix") ? "fix" : any("wait") ? "wait" : any("look") ? "look" : any("unknown") ? "unknown" : any("skip") ? "partial" : "ok";
+  var t = {fix:["Fix first","This claim is likely to deny as entered."], wait:["Checking live policies…","This can take up to a minute."],
+    look:["Check before sending","Something needs confirming first."], unknown:["Can't confirm","No rule was broken, but something could not be confirmed."],
+    partial:["Not fully checked","No problem in the checks that ran."], ok:["No problems found","Every check ran and passed. This is not a payment guarantee."]}[v];
+  var also = v==="fix" && any("wait") ? " Still checking live policies…" : v!=="unknown" && any("unknown") ? " Some parts could not be confirmed." : "";
+  var fresh = !document.querySelector("#respPanel .cc-result");
+  document.getElementById("respPanel").innerHTML = '<div class="resp-box cc-result'+(fresh?' fadeup':'')+'">'+
+    '<div class="cc-top cc-'+(v==="wait"?"partial":v)+'" role="status"><h2>'+t[0]+'</h2><p>'+esc(t[1]+also)+'</p></div>'+
+    rows.map(function(c){
+      var st = tag[c.status] ? c.status : "unknown", src = c.source, many = claim.lines.length>1 && c.live;
+      return '<div class="cc-row"><span class="cc-tag cc-'+(st==="wait"?"skip":st)+'">'+tag[st]+'</span><div><strong>'+esc(c.name+(many?" "+c.cpt:""))+'</strong>'+
+        (c.live && st!=="wait" ? ' <span class="cc-live">Live</span>' : '')+'<p>'+esc(c.found)+'</p>'+
+        (c.quote ? '<p class="cc-quote">“'+esc(c.quote)+'”</p>' : '')+
+        (c.needs && c.needs.length ? '<ul class="cc-needs">'+c.needs.map(function(n){ return '<li>'+esc(n)+'</li>'; }).join('')+'</ul>' : '')+
         (c.action ? '<p class="cc-do">'+esc(c.action)+'</p>' : '')+
-        (src && /^https:\/\/www\.cms\.gov\//.test(src.url) ? '<p><a href="'+esc(src.url).replace(/"/g,"&quot;")+'" target="_blank" rel="noopener noreferrer" style="color:var(--cyan)">'+esc(src.label)+'</a></p>' : '')+'</div></div>';
+        (src && /^https:\/\//.test(src.url) ? '<p><a href="'+esc(src.url).replace(/"/g,"&quot;")+'" target="_blank" rel="noopener noreferrer" style="color:var(--cyan)">'+esc(src.label)+'</a>'+(c.reviewed?' ('+esc(c.reviewed)+')':'')+'</p>' : '')+'</div></div>';
     }).join('')+
-    '<p style="margin-top:14px;font-size:12px;color:var(--tx2)">Results come from saved CMS data. Unit limits are not checked. Coverage uses the policy in effect today, even for past months.</p>'+
-    (claim.payer ? '<button class="run-btn" style="margin-top:14px;max-width:320px" id="ccGuide">Open Payer Guidance</button>' : '')+'</div>';
-  var g = document.getElementById("ccGuide");
-  if(g) g.onclick = function(){
-    switchMod("payer");
-    var el = document.getElementById("m_payer"); if(el) el.value = claim.payer;
-  };
+    '<p style="margin-top:14px;font-size:12px;color:var(--tx2)">Codes and bundling use saved CMS data. Live rows are read from the payer\'s own site now, and each quote is matched to the page. Open the link before you rely on it. Unit limits are not checked.</p></div>';
 }
 
 function formPayer(){

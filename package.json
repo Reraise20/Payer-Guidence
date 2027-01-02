@@ -1,0 +1,7 @@
+{
+  "name": "payer-guidance",
+  "private": true,
+  "dependencies": {
+    "unpdf": "^3.1.0"
+  }
+}

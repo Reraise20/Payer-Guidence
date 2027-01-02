@@ -1,10 +1,13 @@
 // api/claim-check.js
-// Pre-bill claim check. Every result is read from CMS data saved in Supabase. No AI is called here.
+// Pre-bill claim check.
+//   Saved CMS data (no AI): codes, bundling, and medical necessity for Original Medicare.
+//   Live payer policy (see _policy.js): coverage for other payers, and prior auth for everyone.
+//   The page asks for the live parts separately with { live: "policy"|"auth", cpt }, one code at a time.
 //
 //   POST /api/claim-check
 //   { type: "medicare"|"ma"|"commercial"|"medicaid", payer, state: "texas", month: "2027-01",
 //     lines: [{ cpt, mod, dx }] }            dx may hold several codes, separated by commas
-//   → { verdict, ran, notChecked[], checks: [{ status, name, found, action, source }] }
+//   → { checks: [{ status, name, found, action, source }], live: [{ kind, cpt, name }] }
 //
 // status: "fix" | "look" | "ok" | "unknown" (should have run but could not) | "skip" (no saved rules)
 // A check without saved rules is reported as not checked. It is never guessed.
@@ -13,6 +16,8 @@
 //   ncci_meta, ncci_edits        CMS bundling edits (quarterly)
 //   pfs_releases, pfs_codes      CMS physician fee schedule codes
 //   coverage_*, coverage_lookup  Medicare local coverage policies (weekly)
+
+const { livePolicy, Gap } = require("./_policy.js");
 
 const NCCI_PAGE = "https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-procedure-procedure-ptp-edits";
 const PFS_PAGE  = "https://www.cms.gov/medicare/payment/fee-schedules/physician/pfs-relative-value-files";
@@ -139,7 +144,6 @@ async function checkBundling(c, cpts) {
 
 // ── 3. Medical necessity (Original Medicare only) ───────────────────────────
 async function checkNecessity(c) {
-  if (c.type !== "medicare") return [{ status: "skip", found: "No saved medical policy for " + c.payer + ". Medicare policies are not used in its place." }];
   const macs = STATE_MACS.filter(m => m[2].includes(c.state));
   const pairs = [...new Map(c.lines.flatMap(l => l.dx.map(dx => [l.cpt + "|" + dx, { cpt: l.cpt, dx }]))).values()].slice(0, 40);
   const hits = (await Promise.all(pairs.map(async p => (await db("rpc/coverage_lookup", { p_state: c.state, p_cpt: p.cpt, p_icd10: p.dx })).map(r => ({ ...r, ...p }))))).flat();
@@ -179,36 +183,6 @@ async function checkNecessity(c) {
   return out.filter(o => { const k = o.status + o.found; return seen.has(k) ? false : seen.add(k); });
 }
 
-// ── 4. What the team already recorded (Payer KB and denial log) ─────────────
-// Exact payer name only: "Aetna" and "Aetna Medicare Advantage" follow different rules.
-async function checkHistory(c, cpts) {
-  const same = v => String(v || "").trim().toLowerCase() === (c.type === "medicare" ? "medicare" : c.payer.toLowerCase());
-  const [kb, log] = await Promise.all([
-    db("payer_kb?select=payer,auth_cpts,patterns,notes,updated_at"),
-    db("denial_log?select=payer,code,cpt,outcome,logged_at&order=logged_at.desc&limit=1000")
-  ]);
-  const has = (text, cpt) => new RegExp("(^|[^A-Z0-9])" + cpt + "([^A-Z0-9]|$)", "i").test(text || "");
-  const out = [];
-  for (const cpt of cpts) {
-    for (const k of kb.filter(x => same(x.payer))) {
-      // Rows made automatically from the denial log would repeat the count below.
-      if (/^created automatically from denial log/i.test(k.notes || "")) continue;
-      if (!has(k.auth_cpts, cpt) && !has(k.patterns, cpt) && !has(k.notes, cpt)) continue;
-      out.push({ status: "look", found: "Your Payer KB has a note for " + k.payer + " and " + cpt + (k.updated_at ? " (" + String(k.updated_at).slice(0, 10) + ")" : "") + ": " + ([k.notes, k.patterns].filter(Boolean).join(" ") || "listed under prior auth codes."),
-        action: "Read this before sending. It is a team note, not a payer rule." });
-    }
-    const rows = log.filter(x => same(x.payer) && has(x.cpt, cpt));
-    if (rows.length) {
-      const lost = rows.filter(x => x.outcome === "lost").length, won = rows.filter(x => x.outcome === "won").length;
-      out.push({ status: "look", found: "Your team logged " + rows.length + (rows.length > 1 ? " denials" : " denial") + " for " + cpt + " with this payer: " + list(uniq(rows.map(x => x.code))) + "." + (won + lost ? " Appeals won: " + won + ", lost: " + lost + "." : ""),
-        action: "Fix what caused the earlier denial before sending." });
-    }
-  }
-  return out;
-}
-
-const PRIOR_AUTH = c => [{ status: "skip", found: c.type === "medicare" ? "The Medicare prior authorization lists are not loaded." : "No saved prior auth list for " + c.payer + ".", action: "Check the payer's portal before billing." }];
-
 module.exports = async (req, res) => {
   res.setHeader("Content-Type", "application/json");
   res.setHeader("Cache-Control", "no-store");
@@ -220,6 +194,19 @@ module.exports = async (req, res) => {
   if (error) return res.status(400).json({ error });
 
   const cpts = uniq(claim.lines.map(l => l.cpt));
+  const kind = (req.body || {}).live;
+  if (kind) {
+    const cpt = String(req.body.cpt || "").toUpperCase();
+    if (!["policy", "auth"].includes(kind) || !cpts.includes(cpt)) return res.status(400).json({ error: "Unknown live check." });
+    const name = kind === "auth" ? "Prior auth" : "Medical necessity";
+    try {
+      const dx = uniq(claim.lines.filter(l => l.cpt === cpt).flatMap(l => l.dx)).join(", ");
+      return res.status(200).json({ name, cpt, live: true, ...(await livePolicy({ kind, type: claim.type, payer: claim.type === "medicare" ? "Original Medicare" : claim.payer.replace(/[^\w &.,'()\/-]/g, ""), state: claim.state, cpt, dx, month: claim.month })) });
+    } catch (err) {
+      if (!(err instanceof Gap)) console.error(JSON.stringify({ level: "error", ts: new Date().toISOString(), msg: "claim-check live " + kind, error: err.message }));
+      return res.status(200).json({ name, cpt, live: true, status: "unknown", found: err instanceof Gap ? err.message : "The live policy check did not finish.", action: "Try again in a minute, or check the payer's site." });
+    }
+  }
   // One failed lookup must not hide the others, and must never look like a pass.
   const run = async (name, fn) => {
     try { return (await fn()).map(r => ({ name, ...r })); }
@@ -231,12 +218,12 @@ module.exports = async (req, res) => {
   const groups = await Promise.all([
     run("Codes", () => checkCodes(claim, cpts)),
     run("Bundling", () => checkBundling(claim, cpts)),
-    run("Medical necessity", () => checkNecessity(claim)),
-    run("Prior auth", async () => PRIOR_AUTH(claim)),
-    run("Team history", () => checkHistory(claim, cpts))
+    ...(claim.type === "medicare" ? [run("Medical necessity", () => checkNecessity(claim))] : [])
   ]);
   const checks = groups.flat();
-  const notChecked = groups.filter(g => g.some(x => x.status === "skip")).map(g => g[0].name);
-  const worst = ["fix", "unknown", "look"].find(s => checks.some(x => x.status === s));
-  return res.status(200).json({ verdict: worst || (notChecked.length ? "partial" : "ok"), notChecked, checks });
+  // What the page still has to ask for live, one request each.
+  const kinds = claim.type === "medicare" ? ["auth"] : ["policy", "auth"];
+  const live = cpts.slice(0, 6).flatMap(cpt => kinds.map(kind => ({ kind, cpt, name: kind === "auth" ? "Prior auth" : "Medical necessity" })));
+  for (const cpt of cpts.slice(6)) checks.push({ name: "Live policy", status: "skip", found: cpt + " was not checked live. Up to six codes are checked at a time." });
+  return res.status(200).json({ checks, live });
 };
