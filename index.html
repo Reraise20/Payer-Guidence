@@ -1374,13 +1374,6 @@ function formVerdict(){
 
 // ─── Check a Claim (pre-bill) ─────────────────────────────────────────────
 // Rules live in /api/claim-check. Results come from saved rules, never from AI.
-var CC_SAMPLES = [
-  ["Bundled codes",   "fi", "y", [["45380","","K63.5",1],["45378","","K62.5",1]]],
-  ["Needs a modifier","fi", "y", [["45385","","K63.5",1],["45380","","K63.5",1]]],
-  ["Prior auth",      "aso","y", [["30520","","J34.2",1]]],
-  ["Clean claim",     "fi", "y", [["45380","","K63.5",1]]],
-  ["Out of state",    "fi", "n", [["45380","","K63.5",1]]]
-];
 var CC_SEQ = 0;
 
 function ccSelect(id, opts){
@@ -1399,9 +1392,7 @@ function ccLineHtml(v){
     '<button type="button" class="sec-btn" onclick="ccRemoveLine(this)">Remove line</button></div>';
 }
 function formClaim(){
-  return fld("Try a Sample",'<select id="cc_sample" class="nx-sel" onchange="ccLoadSample(this.value)"><option value="">-- Select --</option>'+
-      CC_SAMPLES.map(function(s,i){ return '<option value="'+i+'">'+esc(s[0])+'</option>'; }).join('')+'</select>')+
-    '<div oninput="ccStale()" onmousedown="ccStale()">'+fld("Payer",payerTypeahead('cc_payer','BCBS of Texas'))+'</div>'+
+  return '<div oninput="ccStale()" onmousedown="ccStale()">'+fld("Payer",payerTypeahead('cc_payer','BCBS of Texas'))+'</div>'+
     fld("Plan Type",ccSelect("cc_plan",[["fi","Fully insured"],["aso","Employer-funded (ASO)"],["ma","Medicare Advantage"]]))+
     fld("Member's Plan Is From This State?",ccSelect("cc_home",[["y","Yes"],["n","No, another state"]]))+
     '<div><div class="flbl">Procedures</div><div id="ccLines">'+ccLineHtml()+'</div>'+
@@ -1419,15 +1410,6 @@ function ccRemoveLine(btn){
   var box = document.getElementById("ccLines"), row = btn.closest(".cc-line");
   if(box.children.length > 1) row.remove(); else row.outerHTML = ccLineHtml();
   ccStale();
-}
-function ccLoadSample(i){
-  var s = CC_SAMPLES[i];
-  if(!s) return;
-  document.getElementById("cc_payer").value = "BCBS of Texas";
-  document.getElementById("cc_plan").value = s[1];
-  document.getElementById("cc_home").value = s[2];
-  document.getElementById("ccLines").innerHTML = s[3].map(ccLineHtml).join('');
-  runClaimCheck();
 }
 // An edited claim must never sit beside the previous claim's result.
 function ccStale(){ if(S.mod==="claim" && document.querySelector("#respPanel .cc-result")) renderEmpty(); }
