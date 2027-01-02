@@ -390,4 +390,4 @@ async function livePolicy({ kind, type, payer, state, cpt, dx, month, pos = "" }
   return { ...base, status: "unknown", found: why || "The policy does not say clearly whether " + cpt + " is covered.", action: "Read the policy before billing." };
 }
 
-module.exports = { STATES, POS, livePolicy, Gap, _test: { dateOf, startOf, SETUPS, toText, headingFor, trim, wrongPlan, allowedFor, norm } };
+module.exports = { STATES, POS, livePolicy, open, Gap, _test: { mentions, dateOf, startOf, SETUPS, toText, headingFor, trim, wrongPlan, allowedFor, norm } };

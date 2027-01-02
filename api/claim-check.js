@@ -1,7 +1,8 @@
 // api/claim-check.js
 // Pre-bill claim check.
 //   Saved CMS data (no AI): codes, bundling, units, place of service, and medical necessity for Original Medicare.
-//   Live payer policy (see _policy.js): coverage for other payers, and prior auth for everyone.
+//   Live payer policy (see _policy.js): coverage and prior auth for other payers.
+//   Original Medicare prior auth (see _medicare.js): CMS's own code lists, read live without AI.
 //   The page asks for the live parts separately with { live: "policy"|"auth", cpt }, one code at a time.
 //
 //   POST /api/claim-check
@@ -18,6 +19,7 @@
 //   coverage_*, coverage_lookup  Medicare local coverage policies (weekly)
 
 const { livePolicy, Gap, STATES, POS } = require("./_policy.js");
+const { medicareAuth } = require("./_medicare.js");
 
 const NCCI_PAGE = "https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-procedure-procedure-ptp-edits";
 const MUE_PAGE  = "https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-medically-unlikely-edits-mues";
@@ -290,6 +292,7 @@ module.exports = async (req, res) => {
     if (!["policy", "auth"].includes(kind) || !cpts.includes(cpt)) return res.status(400).json({ error: "Unknown live check." });
     const name = kind === "auth" ? "Prior auth" : "Medical necessity";
     try {
+      if (kind === "auth" && claim.type === "medicare") return res.status(200).json({ name, cpt, live: true, ...(await medicareAuth({ cpt, state: claim.state, month: claim.month, pos: claim.pos })) });
       const dx = uniq(claim.lines.filter(l => l.cpt === cpt).flatMap(l => l.dx)).join(", ");
       return res.status(200).json({ name, cpt, live: true, ...(await livePolicy({ kind, type: claim.type, payer: claim.type === "medicare" ? "Original Medicare" : claim.payer.replace(/[^\w &.,'()\/-]/g, ""), state: claim.state, cpt, dx, month: claim.month, pos: claim.pos })) });
     } catch (err) {
