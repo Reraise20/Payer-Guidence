@@ -276,7 +276,7 @@ async function livePolicy({ kind, type, payer, state, cpt, dx, month, pos = "" }
   if (lib) {
     const fetchOne = u => open(u, hosts, t0 + 40000, trail).catch(e => { trail.push("failed " + e.message.slice(0, 40)); return null; });
     const index = await fetchOne(lib.page) || await fetchOne(lib.page);
-    const all = [...new Map((index?.links || []).filter(l => lib.link.test(l.url) && !lib.skip.test(l.url) && !lib.skipText.test(l.text)).map(l => [l.url, { url: l.url, text: l.text.slice(0, 110) || spaced(l.url.split("/").pop()) }])).values()];
+    const all = [...new Map((index?.links || []).filter(l => lib.link.test(l.url) && !lib.skip.test(l.url) && !lib.skipText.test(l.text)).map(l => [l.url, { url: l.url, text: l.text.replace(/\s*[\u2013\u2014-]\s*Commercial and Individual.*$/i, "").slice(0, 110) || spaced(l.url.split("/").pop()) }])).values()];
     if (all.length >= lib.min) {
       const choice = await gemini("CPT or HCPCS code " + cpt + ". Diagnosis: " + dx + ".\nFirst name the service this code describes. Then pick every policy title below that could be the insurer's coverage policy for that exact service, or for the wider group of procedures it belongs to, best first, up to 6. A title may name a group, such as surgery of one body part. Pick none if nothing is close.\nReturn JSON: {\"service\":\"short plain name\",\"picks\":[1,2]}\n\n" + all.map((l, i) => (i + 1) + ". " + l.text).join("\n"), { until: t0 + 45000 }).then(x => json(x.text)).catch(() => null);
       if (choice) {
