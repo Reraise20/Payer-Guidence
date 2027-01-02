@@ -1,6 +1,6 @@
 // api/claim-check.js
 // Pre-bill claim check.
-//   Saved CMS data (no AI): codes, bundling, and medical necessity for Original Medicare.
+//   Saved CMS data (no AI): codes, bundling, units, place of service, and medical necessity for Original Medicare.
 //   Live payer policy (see _policy.js): coverage for other payers, and prior auth for everyone.
 //   The page asks for the live parts separately with { live: "policy"|"auth", cpt }, one code at a time.
 //
@@ -14,7 +14,7 @@
 //
 // Tables, all kept current by the sync jobs in the Denial-Analyser repo:
 //   ncci_meta, ncci_edits        CMS bundling edits (quarterly)
-//   pfs_releases, pfs_codes      CMS physician fee schedule codes
+//   pfs_releases, pfs_codes      CMS physician fee schedule codes, and the settings they fit
 //   coverage_*, coverage_lookup  Medicare local coverage policies (weekly)
 
 const { livePolicy, Gap, STATES, POS } = require("./_policy.js");
@@ -179,7 +179,60 @@ async function checkUnits(c, cpts) {
   return out.map(o => ({ ...o, source }));
 }
 
-// ── 4. Medical necessity (Original Medicare only) ───────────────────────────
+// ── 4. Place of service (CMS fee schedule setting flags) ────────────────────
+// Facility or not follows the Medicare Claims Processing Manual, chapter 12, section 20.4.2.
+const FACILITY = new Set(["19", "21", "22", "23", "24", "31"]), HOSPITAL = new Set(["19", "21", "22", "23"]);
+// Payers whose own published policy denies codes on these flags.
+const POS_PAYERS = [
+  { re: /united ?health|\buhc\b/i, not: /community|medicaid/i, type: "commercial", name: "UHC",
+    office: true, facility: ["21"],                       // its facility rule names POS 21 only
+    except: c => /^(90[78]\d\d|961\d\d)$/.test(c),       // it excludes mental health codes
+    url: "https://www.uhcprovider.com/content/dam/provider/docs/public/policies/comm-reimbursement/COMM-Procedure-and-Place-of-Service-Policy.pdf" }
+];
+
+async function checkPlace(c, cpts) {
+  const { pos } = c, year = +c.month.slice(0, 4), where = "POS " + pos + " (" + POS[pos].replace(" (ASC)", "") + ")";
+  if (pos === "02" || pos === "10") return [{ status: "skip", found: "CMS setting flags do not cover telehealth.", action: "Check that the payer allows this code by telehealth." }];
+  const rel = (await db("pfs_releases?select=year,release&year=eq." + year))[0];
+  const gone = [{ status: "skip", found: "CMS setting flags for " + year + " are not saved." }];
+  if (!rel) return gone;
+  let rows;
+  try { rows = await db("pfs_codes?release=eq." + encodeURIComponent(rel.release) + "&code=in.(" + cpts.join(",") + ")&select=code,status,na,na26,pctc"); }
+  catch (e) { if (/: 400$/.test(e.message)) return gone; throw e; }   // the columns are not there yet
+  if (rows.length && rows.every(r => r.na === null)) return gone;
+  const source = { label: "CMS physician fee schedule " + rel.release.split("-")[0], url: PFS_PAGE };
+  const info = new Map(rows.map(r => [r.code, r])), medicare = c.type === "medicare", facility = FACILITY.has(pos), hospital = HOSPITAL.has(pos);
+  const payer = POS_PAYERS.find(p => p.type === c.type && p.re.test(c.payer) && !p.not.test(c.payer));
+  const caveat = medicare ? "" : " This is a Medicare flag. Confirm that " + c.payer + " follows it.";
+  const out = [], good = [], none = [];
+  for (const code of cpts) {
+    // CPT wording names the setting for these visit codes.
+    if (/^992(0[2-5]|1[1-5])$/.test(code) && pos === "21") { out.push({ status: "look", found: code + " is an office or outpatient visit, but POS 21 is an inpatient hospital.", action: "For an inpatient visit, use the hospital visit codes, such as 99221 to 99233. If the patient was not admitted, correct the POS.", source: undefined }); continue; }
+    if (/^9928[1-5]$/.test(code) && facility && pos !== "23") { out.push({ status: "look", found: code + " is an emergency department visit, but the claim has " + where + ".", action: "If the patient was seen in the emergency room, use POS 23. If not, use the visit code for that setting.", source: undefined }); continue; }
+    const r = info.get(code);
+    if (!r || r.na === null || !/^[ARTC]$/.test(r.status)) { none.push(code); continue; }
+    let bad = 0;
+    for (const l of c.lines.filter(x => x.cpt === code)) {
+      const pro = l.mods.includes("26"), tc = l.mods.includes("TC"), flag = pro && r.na26 !== null ? r.na26 : r.na;
+      const own = payer && !payer.except(code) && (facility ? payer.facility.includes(pos) : payer.office) ? payer : null;
+      const add = (status, found, action) => { bad++; out.push({ status, found: found + (own ? " " + own.name + " says it does not pay codes with this flag here." : caveat), action, source: own ? { label: own.name + " place of service policy", url: own.url } : source }); };
+      if (facility && flag.includes("F")) {
+        const hard = own || (medicare && hospital) ? "fix" : "look";
+        if (r.pctc === "1" && !tc && !pro) add(hard, code + " has no modifier 26 with " + where + ". Without it, the claim also bills the equipment and staff, which belong to the facility.", "If you are billing only the doctor's reading, add modifier 26. If the test was done in the office, correct the POS.");
+        else if (/^[134]$/.test(r.pctc) && !pro) add(hard, code + (tc ? " with modifier TC" : "") + " bills the equipment and staff. With " + where + ", the facility bills that part.", "Check the POS. If it is right, bill only the doctor's part, if there is one.");
+        else if (r.pctc === "5") add(hard, code + " is work done by staff under the doctor. With " + where + ", the facility bills it.", "Check the POS. If it is right, remove " + code + " from the doctor's claim.");
+        else add(own ? "fix" : "look", "CMS marks " + code + " as rarely or never done in a facility. The claim has " + where + ".", "Check the POS and the code against the notes.");
+      } else if (!facility && flag.includes("N")) add(own ? "fix" : "look", "CMS marks " + code + " as rarely or never done outside a facility. The claim has " + where + ", so it can deny as CARC 5.", "Check where the service was done, and correct the POS if it is wrong. Only bill what is documented.");
+    }
+    if (!bad) good.push(code);
+  }
+  if (good.length) out.push({ status: "ok", found: "CMS has no flag against " + list(good) + " with " + where + "." + (pos === "24" ? " The surgery center's own covered list is not checked." : ""), source });
+  if (none.length) out.push({ status: "skip", found: "CMS has no setting flag for " + list(none) + ".", source });
+  const seen = new Set();
+  return out.filter(o => { const k = o.status + o.found; return seen.has(k) ? false : seen.add(k); });
+}
+
+// ── 5. Medical necessity (Original Medicare only) ───────────────────────────
 async function checkNecessity(c) {
   const macs = STATE_MACS.filter(m => m[2].includes(c.state));
   const pairs = [...new Map(c.lines.flatMap(l => l.dx.map(dx => [l.cpt + "|" + dx, { cpt: l.cpt, dx }]))).values()].slice(0, 40);
@@ -256,6 +309,7 @@ module.exports = async (req, res) => {
     run("Codes", () => checkCodes(claim, cpts)),
     run("Bundling", () => checkBundling(claim, cpts)),
     run("Units", () => checkUnits(claim, cpts)),
+    ...(claim.pos ? [run("Place of service", () => checkPlace(claim, cpts))] : []),
     ...(claim.type === "medicare" ? [run("Medical necessity", () => checkNecessity(claim))] : [])
   ]);
   const checks = groups.flat();

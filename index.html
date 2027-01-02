@@ -1491,7 +1491,7 @@ function ccDraw(rows, claim){
         (c.action ? '<p class="cc-do">'+esc(c.action)+'</p>' : '')+
         (src && /^https:\/\//.test(src.url) ? '<p><a href="'+esc(src.url).replace(/"/g,"&quot;")+'" target="_blank" rel="noopener noreferrer" style="color:var(--cyan)">'+esc(src.label)+'</a>'+(c.reviewed?' ('+esc(c.reviewed)+')':'')+'</p>' : '')+'</div></div>';
     }).join('')+
-    '<p style="margin-top:14px;font-size:12px;color:var(--tx2)">Codes, bundling and units use saved CMS data, and all lines are treated as one date of service. Live rows are read from the payer\'s own site now, and each quote is matched to the page. Open the link before you rely on it. How often a service can be repeated over months or years is not checked.</p></div>';
+    '<p style="margin-top:14px;font-size:12px;color:var(--tx2)">Codes, bundling, units and place of service use saved CMS data, and all lines are treated as one date of service. Live rows are read from the payer\'s own site now, and each quote is matched to the page. Open the link before you rely on it. How often a service can be repeated over months or years is not checked.</p></div>';
 }
 
 function formPayer(){
