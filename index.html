@@ -269,7 +269,7 @@ input[type="date"]{color-scheme:dark;}
 .cc-row p{font-size:13px;color:var(--tx2);line-height:1.6;}
 .cc-row p.cc-do{color:var(--tx);font-weight:600;}
 .cc-tag{align-self:start;border-radius:6px;padding:4px 6px;font-size:12px;font-weight:600;text-align:center;}
-.cc-fix{background:#b3203c;color:#fff;}.cc-look{background:#ffb800;color:#1d1500;}.cc-ok{background:#00a878;color:#00150f;}.cc-unknown{background:#3b4c60;color:#fff;}
+.cc-fix{background:#b3203c;color:#fff;}.cc-look{background:#ffb800;color:#1d1500;}.cc-ok{background:#00a878;color:#00150f;}.cc-unknown{background:#3b4c60;color:#fff;}.cc-partial{background:#0f5f8a;color:#fff;}.cc-skip{background:transparent;color:var(--tx2);border:1px solid #3b4c60;}
 </style>
 </head>
 <body>
@@ -1373,31 +1373,35 @@ function formVerdict(){
 }
 
 // ─── Check a Claim (pre-bill) ─────────────────────────────────────────────
-// Rules live in /api/claim-check. Results come from saved rules, never from AI.
+// Results come from CMS data through /api/claim-check, never from AI.
+var CC_STATES = ["Alabama","Alaska","Arizona","Arkansas","California","Colorado","Connecticut","Delaware","District of Columbia","Florida","Georgia","Hawaii","Idaho","Illinois","Indiana","Iowa","Kansas","Kentucky","Louisiana","Maine","Maryland","Massachusetts","Michigan","Minnesota","Mississippi","Missouri","Montana","Nebraska","Nevada","New Hampshire","New Jersey","New Mexico","New York","North Carolina","North Dakota","Ohio","Oklahoma","Oregon","Pennsylvania","Puerto Rico","Rhode Island","South Carolina","South Dakota","Tennessee","Texas","Utah","Vermont","Virginia","Washington","West Virginia","Wisconsin","Wyoming"];
 var CC_SEQ = 0;
 
-function ccSelect(id, opts){
-  return '<select id="'+id+'" class="nx-sel" onchange="ccStale()">'+opts.map(function(o){
-    return '<option value="'+o[0]+'">'+esc(o[1])+'</option>';
-  }).join('')+'</select>';
-}
-function ccLineHtml(v){
-  v = v || ["","","",1];
+function ccLineHtml(){
   var n = ++CC_SEQ;
-  function inp(k, i, ph, max){
-    return fld({cpt:"CPT",mod:"Modifier",dx:"Diagnosis",units:"Units"}[k],
-      '<input id="cc_'+k+'_'+n+'" data-k="'+k+'" aria-label="'+k+'" class="nx-inp" maxlength="'+max+'" placeholder="'+ph+'" autocomplete="off" value="'+esc(v[i])+'" oninput="ccStale()">');
+  function inp(k, label, ph, max){
+    return fld(label,'<input id="cc_'+k+'_'+n+'" data-k="'+k+'" aria-label="'+label+'" class="nx-inp" maxlength="'+max+'" placeholder="'+ph+'" autocomplete="off" oninput="ccStale()">');
   }
-  return '<div class="cc-line">'+inp("cpt",0,"45380",5)+inp("mod",1,"59",11)+inp("dx",2,"K63.5",8)+inp("units",3,"1",3)+
+  return '<div class="cc-line">'+inp("cpt","CPT","e.g. 45380",5)+inp("mod","Modifier","e.g. 59",11)+
+    '<div style="grid-column:1/-1">'+inp("dx","Diagnosis","e.g. K63.5, K62.5",35)+'</div>'+
     '<button type="button" class="sec-btn" onclick="ccRemoveLine(this)">Remove line</button></div>';
 }
 function formClaim(){
-  return '<div oninput="ccStale()" onmousedown="ccStale()">'+fld("Payer",payerTypeahead('cc_payer','BCBS of Texas'))+'</div>'+
-    fld("Plan Type",ccSelect("cc_plan",[["fi","Fully insured"],["aso","Employer-funded (ASO)"],["ma","Medicare Advantage"]]))+
-    fld("Member's Plan Is From This State?",ccSelect("cc_home",[["y","Yes"],["n","No, another state"]]))+
+  var d = new Date(), month = d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");
+  return fld("Payer Type",'<select id="cc_type" class="nx-sel" onchange="ccTypeChange()"><option value="medicare">Original Medicare</option><option value="commercial">Commercial</option><option value="ma">Medicare Advantage</option><option value="medicaid">Medicaid</option></select>')+
+    '<div id="cc_payerWrap" style="display:none" oninput="ccStale()" onmousedown="ccStale()">'+fld("Payer",payerTypeahead('cc_payer',''))+'</div>'+
+    '<div id="cc_stateWrap">'+fld("State",'<select id="cc_state" class="nx-sel" onchange="ccStale()"><option value="">-- Select --</option>'+
+      CC_STATES.map(function(s){ return '<option value="'+s.toLowerCase()+'">'+s+'</option>'; }).join('')+'</select>')+'</div>'+
+    fld("Month of Service",'<input id="cc_month" type="month" class="nx-inp" style="color-scheme:dark" value="'+month+'" placeholder="YYYY-MM" onchange="ccStale()">')+
     '<div><div class="flbl">Procedures</div><div id="ccLines">'+ccLineHtml()+'</div>'+
     '<button type="button" class="sec-btn" style="color:var(--tx2)" onclick="ccAddLine()">+ Add a procedure</button></div>'+
     runBtn("&#9989; Check Claim","runClaimCheck");
+}
+function ccTypeChange(){
+  var medicare = gv("cc_type")==="medicare";
+  document.getElementById("cc_payerWrap").style.display = medicare ? "none" : "";
+  document.getElementById("cc_stateWrap").style.display = medicare ? "" : "none";
+  ccStale();
 }
 function ccAddLine(){
   var box = document.getElementById("ccLines");
@@ -1418,47 +1422,52 @@ function ccError(msg){
   document.getElementById("respPanel").innerHTML = '<div class="resp-box cc-result"><div class="dbox">&#9888; '+esc(msg)+'</div></div>';
 }
 function ccRead(){
-  var lines = Array.prototype.map.call(document.querySelectorAll("#ccLines .cc-line"), function(row){
-    var o = {};
-    row.querySelectorAll("input").forEach(function(el){ o[el.getAttribute("data-k")] = el.value.trim(); });
-    return o;
-  });
-  return {payer:gv("cc_payer"), plan:gv("cc_plan"), home_state:gv("cc_home"), lines:lines};
+  var type = gv("cc_type"), medicare = type==="medicare";
+  return {type:type, payer:medicare?"":gv("cc_payer"), state:medicare?gv("cc_state"):"", month:gv("cc_month"),
+    lines:Array.prototype.map.call(document.querySelectorAll("#ccLines .cc-line"), function(row){
+      var o = {};
+      row.querySelectorAll("input").forEach(function(el){ o[el.getAttribute("data-k")] = el.value.trim(); });
+      return o;
+    })};
 }
 function runClaimCheck(){
   if(S.loading) return;
-  var payload = ccRead();
-  var sent = JSON.stringify(payload);
+  var payload = ccRead(), sent = JSON.stringify(payload);
   S.loading = true;
   document.getElementById("runBtn").disabled = true;
-  document.getElementById("respPanel").innerHTML = '<div class="resp-box">Checking the saved rules…</div>';
+  document.getElementById("respPanel").innerHTML = '<div class="resp-box">Checking the CMS rules…</div>';
   fetch("/api/claim-check", {method:"POST", headers:{"Content-Type":"application/json"}, body:sent})
     .then(function(r){ return r.json().catch(function(){ return {}; }).then(function(d){
       if(!r.ok) throw new Error(d.error || "Server error "+r.status);
       return d;
     }); })
-    .then(function(d){ if(JSON.stringify(ccRead())===sent) renderClaimCheck(d, payload.payer); else renderEmpty(); })
+    .then(function(d){ if(JSON.stringify(ccRead())===sent) renderClaimCheck(d, payload); else renderEmpty(); })
     .catch(function(e){ ccError(String(e.message||e)); })
     .finally(function(){ S.loading = false; var b = document.getElementById("runBtn"); if(b) b.disabled = false; });
 }
-function renderClaimCheck(d, payer){
-  var top = {fix:["Fix first","This claim is likely to deny as entered."], look:["Check before sending","Nothing is broken, but something needs confirming."],
-    ok:["No problems found","Every check ran and passed. This is not a payment guarantee."], unknown:["Can't confirm","Some rules are missing, so the tool will not guess."]};
-  var tag = {fix:"Fix first", look:"Check", ok:"Passed", unknown:"Can't confirm"};
+function renderClaimCheck(d, claim){
+  var skipped = (d.notChecked||[]).join(", ").toLowerCase();
+  var top = {fix:["Fix first","This claim is likely to deny as entered."], look:["Check before sending","Something needs confirming first."],
+    ok:["No problems found","Every check ran and passed. This is not a payment guarantee."],
+    partial:["No problems found so far","Not fully checked: "+skipped+"."],
+    unknown:["Can't confirm","A code or rule could not be looked up, so the tool will not guess."]};
+  var tag = {fix:"Fix first", look:"Check", ok:"Passed", unknown:"Can't confirm", skip:"Not checked"};
   var t = top[d.verdict];
   if(!t || !Array.isArray(d.checks)){ ccError("Unexpected response from the server."); return; }
   document.getElementById("respPanel").innerHTML = '<div class="resp-box fadeup cc-result">'+
-    (d.sample ? '<div class="wbox" style="margin-top:0">Sample rules for testing. Do not use these results on real claims.</div>' : '')+
-    '<div class="cc-top cc-'+d.verdict+'"><h2>'+t[0]+'</h2><p>'+t[1]+'</p></div>'+
+    '<div class="cc-top cc-'+d.verdict+'"><h2>'+t[0]+'</h2><p>'+esc(t[1])+(skipped && d.verdict!=="partial" ? ' Not fully checked: '+esc(skipped)+'.' : '')+'</p></div>'+
     d.checks.map(function(c){
-      var st = tag[c.status] ? c.status : "unknown";
+      var st = tag[c.status] ? c.status : "unknown", src = c.source;
       return '<div class="cc-row"><span class="cc-tag cc-'+st+'">'+tag[st]+'</span><div><strong>'+esc(c.name)+'</strong><p>'+esc(c.found)+'</p>'+
-        (c.action ? '<p class="cc-do">'+esc(c.action)+'</p>' : '')+'</div></div>';
+        (c.action ? '<p class="cc-do">'+esc(c.action)+'</p>' : '')+
+        (src && /^https:\/\/www\.cms\.gov\//.test(src.url) ? '<p><a href="'+esc(src.url).replace(/"/g,"&quot;")+'" target="_blank" rel="noopener noreferrer" style="color:var(--cyan)">'+esc(src.label)+'</a></p>' : '')+'</div></div>';
     }).join('')+
-    '<button class="run-btn" style="margin-top:16px;max-width:320px" id="ccGuide">Open Payer Guidance</button></div>';
-  document.getElementById("ccGuide").onclick = function(){
+    '<p style="margin-top:14px;font-size:12px;color:var(--tx2)">Results come from saved CMS data. Unit limits are not checked. Coverage uses the policy in effect today, even for past months.</p>'+
+    (claim.payer ? '<button class="run-btn" style="margin-top:14px;max-width:320px" id="ccGuide">Open Payer Guidance</button>' : '')+'</div>';
+  var g = document.getElementById("ccGuide");
+  if(g) g.onclick = function(){
     switchMod("payer");
-    var el = document.getElementById("m_payer"); if(el) el.value = payer;
+    var el = document.getElementById("m_payer"); if(el) el.value = claim.payer;
   };
 }
 
