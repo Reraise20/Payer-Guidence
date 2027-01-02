@@ -26,14 +26,16 @@ const count = t => new Set(t.match(CODE) || []).size;
 
 // Is the code on the list? "gone" means it is only named in a note that says it was removed.
 function find(text, code) {
-  let gone = false;
+  let gone = false, named = null;
   for (const m of text.matchAll(new RegExp("(?<![0-9A-Z])" + code + "(?![0-9A-Z])", "g"))) {
     const before = text.slice(Math.max(0, m.index - 12), m.index), after = text.slice(m.index, m.index + 1200);
     const note = /(\bCPT|\bHCPCS|\bcodes?|\band|\bor|,|-)\s*$/i.test(before);
     if (note && /\bremoved\b/i.test(after)) { gone = true; continue; }
-    return { at: m.index, row: text.slice(m.index, m.index + 200).split("\n")[0].replace(/\s+/g, " ").trim() };
+    const hit = { at: m.index, note, row: text.slice(m.index, m.index + 200).split("\n")[0].replace(/\s+/g, " ").replace(/^(\w{5})[a-z]\b/, "$1").trim() };
+    if (!note) return hit;   // the code's own row
+    named = named || hit;    // only named in a sentence so far
   }
-  return gone ? { gone: true } : null;
+  return named || (gone ? { gone: true } : null);
 }
 // The start date printed above this place in the list.
 function startAt(text, at) {
@@ -100,7 +102,7 @@ async function medicareAuth({ cpt, state, month, pos = "" }) {
       if (!(k === "hospital" && at >= BOTOX_2027.from && BOTOX_2027.codes.includes(cpt))) { missing.push(k); continue; }
     }
     const hit = text[k] ? find(text[k], cpt) : null;
-    if (hit && !hit.gone && !(k === "hospital" && startAt(text[k], hit.at) > at)) on[k] = { quote: hit.row, source: src(LISTS[k]) };
+    if (hit && !hit.gone && !(k === "hospital" && startAt(text[k], hit.at) > at)) on[k] = { quote: hit.row, source: src(LISTS[k]), note: hit.note };
     else if (k === "hospital" && at >= BOTOX_2027.from && BOTOX_2027.codes.includes(cpt)) on[k] = { quote: "", source: src(BOTOX_2027) };
     else clear.push(k);
   }
@@ -115,6 +117,8 @@ async function medicareAuth({ cpt, state, month, pos = "" }) {
     const parts = [on.hospital && "in a hospital outpatient department", on.asc && "in a surgery center in " + where, on.wiser && "in the office too, under WISeR"].filter(Boolean);
     return { ...(on.hospital || on.asc), status: "look", found: cpt + " is on Medicare's prior auth list " + parts.join(", and ") + "." + pair + gap, action: "Choose the place of service above to get the exact rule." };
   }
+  // The guide names some codes only to say they belong to another program.
+  if (on.wiser && on.wiser.note) return { status: "look", found: "Medicare's WISeR guide names " + cpt + " only in a note, not as a code on its list. It probably does not need approval here.", action: "Read the note in Appendix A to be sure.", source: on.wiser.source };
   if (on.wiser) return { ...on.wiser, status: "look", found: cpt + " is in Medicare's WISeR program in " + where + ". " + held + " Some codes count only for certain diagnoses.", action: "Check if approval was requested. If not, have the records ready." };
   if (missing.length) return { status: "unknown", found: gap.trim(), action: "Try again in a minute, or open the list and look for " + cpt + ".", source: src(LISTS[missing[0]]) };
   // Nothing applies. Name only what was checked.
