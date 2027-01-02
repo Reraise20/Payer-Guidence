@@ -27,13 +27,38 @@ const OWN = [
   [/aetna/i, ["aetna.com"]], [/humana/i, ["humana.com"]], [/cigna/i, ["cigna.com", "evernorth.com", "evicore.com"]],
   [/united|uhc|umr|optum/i, ["uhcprovider.com"]], [/texas|bcbs ?tx/i, ["bcbstx.com", "hcsc.com", "evicore.com", "carelonmedicalbenefitsmanagement.com"], /bcbs|blue/i],
   [/anthem|elevance/i, ["anthem.com", "anthembluecross.com", "elevancehealth.com", "carelonmedicalbenefitsmanagement.com"]],
-  [/molina/i, ["molinahealthcare.com"]], [/^(original )?medicare$/i, ["cms.gov"]]
+  [/molina/i, ["molinahealthcare.com", "molinaclinicalpolicy.com", "molinamarketplace.com"]], [/^(original )?medicare$/i, ["cms.gov"]],
+  // Each Blue plan is its own company. One plan's policy must never answer for another.
+  [/florida blue|(bcbs|blue).*florida|bcbs ?fl/i, ["bcbsfl.com", "floridablue.com", "guidewell.com"]],
+  [/illinois/i, ["bcbsil.com", "hcsc.com"], /bcbs|blue/i], [/oklahoma/i, ["bcbsok.com", "hcsc.com"], /bcbs|blue/i], [/new mexico/i, ["bcbsnm.com", "hcsc.com"], /bcbs|blue/i], [/montana/i, ["bcbsmt.com", "hcsc.com"], /bcbs|blue/i],
+  [/alabama/i, ["bcbsal.org", "bcbsal.com"], /bcbs|blue/i], [/arizona/i, ["azblue.com"], /bcbs|blue/i], [/kansas city/i, ["bluekc.com", "bcbskc.com"]], [/louisiana/i, ["lablue.com", "bcbsla.com"], /bcbs|blue cross/i],
+  [/massachusetts/i, ["bluecrossma.org", "bluecrossma.com"], /bcbs|blue/i], [/michigan/i, ["bcbsm.com"], /bcbs|blue/i], [/minnesota/i, ["bluecrossmn.com"], /bcbs|blue/i], [/north carolina/i, ["bluecrossnc.com", "bcbsnc.com"], /bcbs|blue cross/i],
+  [/rhode island/i, ["bcbsri.com"], /bcbs|blue/i], [/south carolina/i, ["southcarolinablues.com"], /bcbs|blue/i], [/tennessee/i, ["bcbst.com"], /bcbs|blue/i], [/vermont/i, ["bluecrossvt.org"], /bcbs|blue/i],
+  [/\bfep\b|federal employee/i, ["fepblue.org"]], [/blue shield of california/i, ["blueshieldca.com"]], [/carefirst/i, ["carefirst.com"]], [/highmark.*(\bwv\b|west virginia)/i, ["highmarkbcbswv.com", "highmark.com"]], [/highmark/i, ["highmark.com", "highmarkbcbs.com", "highmarkblueshield.com"]],
+  [/independence blue|\bibx\b/i, ["ibx.com"]], [/premera/i, ["premera.com"]], [/regence/i, ["regence.com"]], [/empire/i, ["anthem.com", "empireblue.com"], /bcbs|blue/i], [/horizon/i, ["horizonblue.com"]], [/wellmark/i, ["wellmark.com"]], [/excellus/i, ["excellusbcbs.com"]], [/capital blue/i, ["capbluecross.com"]],
+  [/kaiser/i, ["kaiserpermanente.org"]], [/oscar/i, ["hioscar.com", "oscar.com"]], [/geisinger/i, ["geisinger.org"]], [/upmc/i, ["upmchealthplan.com", "upmc.com"]], [/emblem/i, ["emblemhealth.com"]], [/connecticare/i, ["connecticare.com"]],
+  [/harvard pilgrim|point32|tufts/i, ["harvardpilgrim.org", "point32health.org", "tuftshealthplan.com"]], [/^medica\b/i, ["medica.com"]], [/ucare/i, ["ucare.org"]], [/priority health/i, ["priorityhealth.com"]], [/providence/i, ["providencehealthplan.com"]], [/selecthealth/i, ["selecthealth.org"]],
+  [/cdphp/i, ["cdphp.com"]], [/wellsense/i, ["wellsense.org"]], [/^wps/i, ["wpshealth.com"]], [/^dean/i, ["deancare.com"]], [/caresource/i, ["caresource.com"]], [/wellcare/i, ["wellcare.com", "centene.com"]], [/superior/i, ["superiorhealthplan.com"]], [/sunshine/i, ["sunshinehealth.com"]], [/buckeye/i, ["buckeyehealthplan.com"]], [/ambetter/i, ["ambetterhealth.com", "centene.com"]],
+  [/tricare|champva/i, ["tricare.mil", "health.mil", "va.gov"]], [/railroad medicare|medicare traditional/i, ["cms.gov", "palmettogba.com"]], [/medicaid fee-for-service/i, ["tmhp.com", "medicaid.gov"]], [/^la care/i, ["lacare.org"]], [/peach state/i, ["pshpgeorgia.com"]], [/louisiana healthcare conn/i, ["louisianahealthconnect.com"]], [/pennsylvania health and well/i, ["pahealthwellness.com"]], [/absolute total/i, ["absolutetotalcare.com"]]
 ];
 const within = (host, list) => list.some(h => host === h || host.endsWith("." + h));
 function allowedFor(payer) {
   const own = OWN.find(o => o[0].test(payer) && (!o[2] || o[2].test(payer)));
   return own ? own[1] : HOSTS;
 }
+
+// A payer with no entry above: its site counts only if the address is made of the payer's own name.
+const COMMON = ["healthcare", "insurance", "healthplans", "healthplan", "health", "plans", "plan", "care", "provider", "providers", "medical", "company", "group", "of", "the", "and", "my"];
+function ownName(host, payer, state = "") {
+  const m = String(host).toLowerCase().match(/([a-z0-9-]+)\.(com|org|net)$/), words = payer.toLowerCase().replace(/\(.*?\)/g, " ").split(/[^a-z0-9]+/).filter(w => w.length > 1), st = (STATES[state] || "").toLowerCase();
+  if (!m) return false;
+  const main = words.filter(w => !COMMON.includes(w) && !/^(medicare|medicaid|advantage|blue|cross|shield|bcbs|community|family|choice|general)$/.test(w));
+  let left = m[1].replace(/-/g, "");
+  if (!main.some(w => w.length > 3 && left.includes(w))) return false;
+  for (const w of [...words, ...COMMON].sort((a, b) => b.length - a.length)) left = left.replace(w, "");
+  return !left || left === st;
+}
+const siteNames = (done, payer, state) => [...new Set(done.flatMap(d => [...(d.names || []), ...(d.text.match(/https:\/\/[^\s"'<>)\]*`]+/g) || []).map(u => { try { return new URL(u).hostname; } catch { return ""; } })]).filter(h => ownName(h, payer, state)).map(h => h.split(".").slice(-2).join(".")))];
 
 class Gap extends Error {}   // a plain reason the biller can read
 
@@ -60,7 +85,8 @@ async function gemini(prompt, { search, until, models }) {
       const text = (c?.content?.parts || []).filter(p => p.text && !p.thought).map(p => p.text).join("");
       const links = (c?.groundingMetadata?.groundingChunks || []).map(g => g?.web?.uri).filter(Boolean);
       // A "search" without result links means the model answered from memory. That does not count.
-      if (search ? links.length : text) return { text, links, model, queries: c?.groundingMetadata?.webSearchQueries || [] };
+      const names = (c?.groundingMetadata?.groundingChunks || []).map(g => String(g?.web?.title || "").toLowerCase()).filter(t => /^[a-z0-9.-]+\.[a-z]{2,}$/.test(t));
+      if (search ? links.length : text) return { text, links, names, model, queries: c?.groundingMetadata?.webSearchQueries || [] };
       last += model + (search ? " did not search; " : " empty; ");
     } catch (e) { last += model + " " + e.message + "; "; }
   }
@@ -90,11 +116,17 @@ async function open(raw, hosts, until, trail = []) {
       return { url: u.href, title: "", text: text.join("\n") };
     }
     const html = bytes.toString("utf8");
+    // A short page that only forwards the browser somewhere else.
+    const forward = html.length < 3000 && html.match(/<meta[^>]+http-equiv\s*=\s*["']?refresh[^>]+url\s*=\s*["']?([^"'>\s]+)/i);
+    if (forward) { u = new URL(decode(forward[1]), u); continue; }
     return { url: u.href, title: plain((html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || ""), text: toText(html), links: linksIn(html, u) };
   }
   return null;
 }
-const linksIn = (html, base) => [...html.matchAll(/<a\b[^>]*?href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)].slice(0, 1500).flatMap(m => { try { return [{ url: new URL(decode(m[1]), base).href, text: plain(m[2]) }]; } catch { return []; } });
+const VAGUE = /^(pdf|view|open|download|read more|learn more|link|here|click here|\W*)$/i;
+// Some sites keep their list as data inside the page instead of ready-made links.
+const unpack = html => html.replace(/\\u003c/gi, "<").replace(/\\u003e/gi, ">").replace(/\\u0026/gi, "&").replace(/\\"/g, '"').replace(/\\[nrt]/g, " ").replace(/\\\//g, "/");
+const linksIn = (page, base) => { const html = /\\u003ca\b|<a\b[^>]*href=\\"/i.test(page) ? unpack(page) : page; return [...html.matchAll(/<a\b[^>]*?href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)].slice(0, 1500).flatMap(m => { try { const text = plain(m[2]); return [{ url: new URL(decode(m[1]).replace(/^-\/media\//, "/-/media/"), base).href, text: VAGUE.test(text) ? plain(html.slice(Math.max(0, m.index - 400), m.index).replace(/^[^<]*>/, "")).slice(-110) : text, vague: VAGUE.test(text) }]; } catch { return []; } }); };
 const ENT = { nbsp: " ", amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", ndash: "-", mdash: "-", rsquo: "'", lsquo: "'", ldquo: '"', rdquo: '"', reg: "", trade: "" };
 const decode = s => s.replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Math.min(+n, 0x10ffff))).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(Math.min(parseInt(n, 16), 0x10ffff))).replace(/&([a-z]+);/gi, (m, n) => ENT[n.toLowerCase()] ?? m);
 const plain = s => decode(s.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
@@ -154,8 +186,10 @@ function trim(text, code, cap) {
 const PLAN = { commercial: "commercial", ma: "Medicare Advantage", medicaid: "Medicaid", medicare: "Original Medicare" };
 function wrongPlan(doc, type) {
   if (type === "commercial" && /\/medadv|medicare-advantage/i.test(doc.url)) return true;
-  const top = (doc.title + " " + doc.text.slice(0, 2500)), med = /medicaid|chip\b|community plan/i.test(top + doc.url), com = /commercial/i.test(top), ma = /medicare advantage|medicare and d-?snp|\bMAPD?\b/i.test(top + " " + decodeURIComponent(doc.url).replace(/[-_+]/g, " "));
-  if (type === "commercial") return (med || ma) && !com;
+  const top = (doc.title + " " + doc.text.slice(0, 2500)).replace(/centers\s+for\s+medicare\s+(and|&)\s+medicaid(\s+services)?/gi, "CMS"), med = /medicaid|chip\b|community plan/i.test(top + doc.url), com = /commercial/i.test(top), ma = /medicare advantage|medicare and d-?snp|\bMAPD?\b/i.test(top + " " + decodeURIComponent(doc.url).replace(/[-_+]/g, " "));
+  // A commercial policy may mention Medicare Advantage in passing. Its name, address or heading must say so.
+  const maOnly = ma && (/medicare|\bMAPD?\b/i.test(doc.title + " " + decodeURIComponent(doc.url).replace(/[-_+]/g, " ")) || /medicare/i.test(top.slice(0, 200)) || /(applies|apply|applicable) (only )?to [^.]{0,60}medicare advantage/i.test(top));
+  if (type === "commercial") return (med || maOnly) && !com;
   if (type === "ma") return med && !ma;
   if (type === "medicaid") return !med && (com || ma);
   return false;
@@ -166,6 +200,8 @@ const STATES = { alabama: "AL", alaska: "AK", arizona: "AZ", arkansas: "AR", cal
 function statesOf(doc) {
   const line = (doc.text.slice(0, 2500).match(/^\W*State(?:\(s\)|s)?\s*:\s*(.{2,300})$/im) || [])[1];
   const from = t => Object.keys(STATES).filter(n => new RegExp("\\b" + n + "\\b", "i").test(n === "virginia" ? t.replace(/west virginia/gi, "") : t));
+  const inPath = decodeURIComponent(doc.url).split("/").slice(3, -1).filter(x => /^[A-Z]{2}$/.test(x)).map(x => Object.keys(STATES).find(n => STATES[n] === x)).filter(Boolean);
+  if (inPath.length) return inPath;
   if (line) return [...new Set([...from(line), ...Object.keys(STATES).filter(n => new RegExp("\\b" + STATES[n] + "\\b").test(line))])];
   return from(doc.title + " " + decodeURIComponent(doc.url).replace(/[-_+]/g, " "));
 }
@@ -243,8 +279,71 @@ async function openLists(setup, month, hosts, until, trail) {
     return { name: l.name, url, doc: ok ? doc : null, codes: doc ? codeCount(doc.text) : 0 };
   }));
 }
+// ── Finding any payer's own policy list ─────────────────────────────────────
+const LIST_PAGE = /(medical|clinical|coverage|corporate|utilization)[\s\w&,/-]{0,40}(polic|guideline|bulletin|criteria)|polic(y|ies)[\s\w-]{0,20}(list|index|library|manual|search)|full[- ]list|alphabetical|(\b|_)a ?(-|to|_) ?z\b|active polic|by (category|subject|title)|^[a-z]$|^(i )?(continue|accept|agree)/i;
+const NOT_LIST = /upcoming|draft|pending|proposed|retired|drug|pharm|formulary|\bcnf_|behavio|dental|vision|reimburs|payment|privacy|news|bulletin-archive|archive|login|sign ?in|career|\.(pdf|docx?|xlsx?|zip|jpg|png)($|\?)/i;
+const OTHER_TOPIC = /upcoming|draft|pending|proposed|\/cnf|drug|pharm|formulary|behavio|dental|reimburs|payment-polic|\/news|archive|retired/i;
+const folder = u => { try { const x = new URL(u); return x.hostname + x.pathname.replace(/[^/]*\/?$/, ""); } catch { return ""; } };
+const found = new Map();
+// Search finds the page, then links are followed until the payer's long list of policies turns up.
+async function savedPage(key, fresh) {
+  const base = process.env.SUPABASE_URL, token = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!base || !token) return null;
+  const headers = { apikey: token, Authorization: "Bearer " + token, "Content-Type": "application/json", Prefer: "resolution=merge-duplicates" }, url = base + "/rest/v1/policy_list_pages";
+  try {
+    if (fresh) { await fetch(url, { method: "POST", headers, body: JSON.stringify({ key, page: fresh.page, hosts: fresh.own, updated_at: new Date().toISOString() }), signal: AbortSignal.timeout(4000) }); return null; }
+    const r = await fetch(url + "?select=page,hosts&key=eq." + encodeURIComponent(key), { headers, signal: AbortSignal.timeout(4000) });
+    return r.ok ? (await r.json())[0] || null : null;
+  } catch { return null; }
+}
+function findList(o) {
+  const key = ("v2|" + o.payer + "|" + o.type + "|" + o.state).toLowerCase(), hit = found.get(key);
+  if (hit && Date.now() - hit.at < 6 * 3600e3) return hit.list;
+  // Every code on the claim shares one search for the list.
+  const list = (async () => {
+    // Where the list was last time. Only the address is saved; the list and the policies are read live.
+    const saved = await savedPage(key);
+    const quick = saved && await lookForList({ ...o, hosts: o.hosts.length ? o.hosts : saved.hosts, seeds: [saved.page], search: false });
+    if (quick) return quick;
+    const fresh = await lookForList({ ...o, search: true });
+    if (fresh) await savedPage(key, fresh);
+    return fresh;
+  })().catch(e => { log("find list failed", { payer: o.payer, error: e.message }); return null; });
+  if (found.size > 60) found.clear();
+  found.set(key, { at: Date.now(), list });
+  list.then(l => { if (!l && found.get(key)?.list === list) found.delete(key); });
+  return list;
+}
+async function lookForList({ payer, type, state, name, hosts, site, seeds, search, until, trail }) {
+  const VENDOR = /evicore|carelon/i;
+  hosts = hosts.filter(h => !VENDOR.test(h)); seeds = seeds.filter(u => !VENDOR.test(u));
+  const ask = "Search Google now: on " + site + ", which page lists all of the " + name + " medical policies or clinical coverage policies, such as an A to Z index or a full list? Cite the pages you find and write out the full https address of the best one.\nYou must use Google Search; do not answer from memory.";
+  // Two models at once, and the first good answer wins: either one can hang.
+  const s = search && await Promise.any(["gemini-3.8-flash", "gemini-3.5-flash-lite"].map(m => gemini(ask, { search: true, until: Math.min(until, Date.now() + 20000), models: [m] }))).catch(() => null) || { text: "", links: [], names: [] };
+  if (!hosts.length) hosts = siteNames([s], payer, state);
+  if (!hosts.length) return null;
+  const seen = new Set(), pages = [], get = async u => { seen.add(u); const d = await open(u, hosts, until, trail).catch(e => { trail.push("failed " + e.message.slice(0, 40)); return null; }); if (d && d.links) { if (pages.some(x => x.url === d.url)) return; seen.add(d.url); pages.push(d); } };
+  let next = [...new Set([...(s.text.match(/https:\/\/[^\s"'<>)\]*`]+/g) || []).slice(0, 4), ...s.links.slice(0, 8), ...seeds.slice(0, 6)])], groups = [], outside = [];
+  for (let round = 0; round < 4 && next.length && Date.now() < until - 4000; round++) {
+    await Promise.all(next.map(get));
+    // Some payers keep the policy files on a file service. It counts when the payer's own page links many files there.
+    outside = [...new Set(pages.flatMap(p => { const n = new Map(); for (const l of p.links) { try { const h = new URL(l.url).hostname; if (/^https:/.test(l.url) && !within(h, hosts) && !within(h, HOSTS) && !/google|facebook|linkedin|twitter|youtube|instagram|adobe|cms\.gov/i.test(h)) n.set(h, (n.get(h) || 0) + 1); } catch {} } return [...n].filter(x => x[1] >= 25).map(x => x[0]); }))];
+    const all = [...new Map(pages.flatMap(p => p.links).filter(l => { try { return within(new URL(l.url).hostname, [...hosts, ...outside]) && !seen.has(l.url.split("#")[0]) && (l.text.length > 5 || l.vague) && !OTHER_TOPIC.test(l.url); } catch { return false; } }).map(l => [l.url.split("#")[0], l])).values()];
+    const by = new Map(); for (const l of all) { const f = folder(l.url); by.set(f, [...(by.get(f) || []), l]); }
+    groups = [...by.entries()].filter(([f, g]) => g.length >= 12 && (/polic|guideline|bulletin|criteria|mcg|\bmp\b|medical/i.test(f) || outside.some(h => f.startsWith(h)) || g.filter(l => /\.pdf/i.test(l.url)).length > g.length / 2)).sort((a, b) => b[1].length - a[1].length);
+    if (groups.reduce((n, g) => n + g[1].length, 0) >= 60 && round > 0) break;
+    const rank = l => (/full[- ]list|(\b|_)a ?(-|to|_) ?z\b|alphabetical|active/i.test(l.text + " " + l.url) ? 2 : 0) + (/medical|clinical/i.test(l.text) ? 1 : 0);
+    next = [...new Map(pages.flatMap(p => p.links).filter(l => { try { const u = new URL(l.url); return within(u.hostname, hosts) && !seen.has(l.url) && !seen.has(l.url.split("#")[0]) && LIST_PAGE.test(l.text + " " + u.pathname.split("/").filter(Boolean).pop()) && !NOT_LIST.test(l.text + " " + u.pathname); } catch { return false; } }).sort((a, b) => rank(b) - rank(a)).map(l => [l.url.split("#")[0], l])).keys()].slice(0, 10);
+  }
+  const links = groups.flatMap(g => g[1]).slice(0, 900);
+  log("find list", { payer, type, hosts, trail: trail.slice(-12), pages: pages.map(p => ({ u: p.url.slice(8, 120), links: p.links.length, chars: p.text.length })), groups: groups.slice(0, 6).map(g => [g[0].slice(0, 90), g[1].length, g[1][0].text.slice(0, 50)]), next: next.slice(0, 5) });
+  if (links.length < 20) return null;
+  const top = groups[0][1][0].url, page = pages.find(p => p.links.some(l => l.url === top)) || pages[0], out = { at: Date.now(), links, page: page.url, own: hosts, hosts: [...hosts, ...outside] };
+  return out;
+}
 const AUTH_LINK = /prior[-_ ]?auth|pre[-_ ]?auth|pre[-_ ]?cert|\bpal\b/i, NOT_MEDICAL = /behavio|\bbh\b|drug|pharm|medication[-_ ]?list|formulary/i;
 
+const PICK = (cpt, dx, titles) => "CPT or HCPCS code " + cpt + ". Diagnosis: " + dx + ".\nFirst name the service this code describes. Then pick every policy title below that could be the insurer's coverage policy for that exact service, or for the wider group of procedures it belongs to, best first, up to 6. A title may name a group, such as surgery of one body part. Pick none if nothing is close.\nReturn JSON: {\"service\":\"short plain name\",\"picks\":[1,2]}\n\n" + titles.map((t, i) => (i + 1) + ". " + t).join("\n");
 const json = t => { const m = String(t).match(/\{[\s\S]*\}/); try { return JSON.parse(m ? m[0] : t); } catch { return null; } };
 const cache = new Map();
 
@@ -255,8 +354,10 @@ const POS = { "02": "telehealth, patient not at home", "10": "telehealth, patien
 async function livePolicy({ kind, type, payer, state, cpt, dx, month, pos = "" }) {
   const key = [kind, type, payer, state, cpt, dx, month, pos].join("|").toLowerCase(), hit = cache.get(key);
   if (hit && Date.now() - hit.at < 6 * 3600e3) return hit.value;
-  const t0 = Date.now(), until = t0 + 120000, hosts = allowedFor(payer), site = hosts === HOSTS ? "the payer's own official website" : hosts.join(" or ");
-  const name = payer + (type === "medicaid" && state ? " " + state.replace(/\b[a-z]/g, c => c.toUpperCase()).replace(" Of ", " of ") : "") + " " + PLAN[type], sites = (hosts === HOSTS ? [] : hosts.slice(0, 2)).map(h => "site:" + h).join(" OR ");
+  const t0 = Date.now(), until = t0 + 120000, known = allowedFor(payer), site = known === HOSTS ? "the payer's own official website" : known.join(" or ");
+  const name = payer + (type === "medicaid" && state ? " " + state.replace(/\b[a-z]/g, c => c.toUpperCase()).replace(" Of ", " of ") : "") + " " + PLAN[type], sites = (known === HOSTS ? [] : known.slice(0, 2)).map(h => "site:" + h).join(" OR ");
+  // With no known site, only an address made of the payer's own name is opened. Another insurer's policy is never used.
+  let hosts = known === HOSTS ? [] : known;
   const trail = [], year = month.slice(0, 4), spaced = t => { try { t = decodeURIComponent(t); } catch {} return t.replace(/[-_+]/g, " "); };
   const label = d => d.title || decodeURIComponent(d.url.split("/").filter(Boolean).pop()).replace(/[-_]+/g, " ").slice(0, 90);
   const host = u => { try { return new URL(u).hostname + new URL(u).pathname.slice(0, 70); } catch { return "?"; } };
@@ -283,7 +384,7 @@ async function livePolicy({ kind, type, payer, state, cpt, dx, month, pos = "" }
     const index = await fetchOne(lib.page) || await fetchOne(lib.page);
     const all = [...new Map((index?.links || []).filter(l => lib.link.test(l.url) && !lib.skip.test(l.url) && !lib.skipText.test(l.text)).map(l => [l.url, { url: l.url, text: l.text.replace(/\s*[\u2013\u2014-]\s*Commercial and Individual.*$/i, "").slice(0, 110) || spaced(l.url.split("/").pop()) }])).values()];
     if (all.length >= lib.min) {
-      const choice = await gemini("CPT or HCPCS code " + cpt + ". Diagnosis: " + dx + ".\nFirst name the service this code describes. Then pick every policy title below that could be the insurer's coverage policy for that exact service, or for the wider group of procedures it belongs to, best first, up to 6. A title may name a group, such as surgery of one body part. Pick none if nothing is close.\nReturn JSON: {\"service\":\"short plain name\",\"picks\":[1,2]}\n\n" + all.map((l, i) => (i + 1) + ". " + l.text).join("\n"), { until: t0 + 45000 }).then(x => json(x.text)).catch(() => null);
+      const choice = await gemini(PICK(cpt, dx, all.map(l => l.text)), { until: t0 + 45000 }).then(x => json(x.text)).catch(() => null);
       if (choice) {
         service = String(choice.service || "").slice(0, 90);
         const picks = (Array.isArray(choice.picks) ? choice.picks : []).map(n => all[+n - 1]).filter(Boolean).slice(0, 6);
@@ -318,6 +419,7 @@ async function livePolicy({ kind, type, payer, state, cpt, dx, month, pos = "" }
   const done = searches.filter(x => x.status === "fulfilled").map(x => x.value);
   if (!done.length) throw searches[0].reason;
   const t1 = Date.now(); service = done.map(d => (d.text.match(/SERVICE:\s*\**\s*([^\n*]{3,90})/i) || [])[1]).find(Boolean) || "";
+  if (known === HOSTS) hosts = siteNames(done, payer, state);
   const typed = done.flatMap(d => d.text.match(/https:\/\/[^\s"'<>)\]]+/g) || []);
   const mixed = []; for (let i = 0; i < 12; i++) for (const d of done) if (d.links[i]) mixed.push(d.links[i]);
   const urls = [...new Set([...mixed.slice(0, 14), ...typed.slice(0, 4)])];
@@ -340,17 +442,49 @@ async function livePolicy({ kind, type, payer, state, cpt, dx, month, pos = "" }
     .sort((a, b) => listed(b.text, cpt) - listed(a.text, cpt) || codeCount(b.text) - codeCount(a.text))[0] || null;
   // A code list more than a year older than the service says nothing about today.
   const old = d => /\b(codes?|list)\b/i.test(spaced(label(d))) && dateOf(d.url) > 0 && dateOf(d.url) < +month.replace("-", "") - 100;
-  const named = unique.filter(d => d !== current && listed(d.text, cpt) && !unfit(d) && (kind === "auth" ? /prior auth|pre-?cert|preauth/i.test(d.text) : !authList(d) && !old(d)));
+  // Fee schedules, unit limits and auth lists name thousands of codes but say nothing about coverage.
+  const UNCOVERED = /\beiu\b|experimental|investigational|unproven|non ?covered/i;
+  const notPolicy = d => { const at = spaced(label(d)).replace(/([a-z])([A-Z])/g, "$1 $2") + " " + spaced(d.url.split("/").slice(-3).join(" ")); return d.links && /^(our |all )?(medical|clinical|coverage)( coverage)? (policies|guidelines)\b/i.test(label(d)) || !UNCOVERED.test(at) && (/\bdraft|proposed|upcoming|ambulatory ?surger(y|ies)|site of (service|care)|fee schedule|code list|\bmatrix\b|prior ?auth|precert|\bpa (codes?|lookup|list)\b|units? of service|reimbursement information|professional schedules|newsletter|policy updates?\b/i.test(at) || codeCount(d.text) > 500); };
+    // Old versions stay online. With no date from the last three years, a page cannot speak for this claim.
+  const stale = d => { const y = [...d.text.matchAll(/(?<!\d)20[0-3]\d(?!\d)|(?<=\b\d{1,2}\/(?:\d{1,2}\/)?)\d\d(?![\d/])/g)].map(m => m[0].length === 2 ? 2000 + +m[0] : +m[0]).filter(n => n <= +year); return y.length > 0 && Math.max(...y) < +year - 2; };
+  // eviCore and Carelon write for many insurers. Use theirs only if it names this payer and is not long replaced.
+  const vendor = d => /evicore|carelon/i.test(new URL(d.url).hostname) && (!payer.toLowerCase().split(/[^a-z]+/).some(w => w.length > 4 && (label(d) + d.text.slice(0, 3000)).toLowerCase().includes(w)) || (dateOf(d.url) > 0 && dateOf(d.url) < +month.replace("-", "") - 100));
+  const named = unique.filter(d => d !== current && listed(d.text, cpt) && !unfit(d) && (kind === "auth" ? /prior auth|pre-?cert|preauth/i.test(d.text) : !authList(d) && !old(d) && !notPolicy(d) && !vendor(d) && !stale(d)));
+  if (kind === "policy") named.sort((a, b) => (codeCount(a.text) > 500) - (codeCount(b.text) > 500));
   docs = (current ? [current, ...named] : named).slice(0, 3);
   log("search", { kind, payer, cpt, model: done.map(d => d.model).join("+"), queries: done.flatMap(d => d.queries).slice(0, 8), searchMs: t1 - t0, openMs: Date.now() - t1, tried: urls.length, trail, opened: unique.map(d => ({ u: host(d.url), chars: d.text.length, hasCode: mentions(d.text, cpt), wrongPlan: wrongPlan(d, type), wrongState: wrongState(d, type, state) })), list: current && { u: host(current.url), codes: codeCount(current.text), listed: listed(current.text, cpt) } });
+
+  // Nothing usable from the search: go to the payer's own policy list and pick from its titles.
+  let closest = null;
+  if (kind === "policy" && type !== "medicare" && !docs.length && !lib) {
+    const stop = until - 38000, list = await findList({ payer, type, state, name, hosts, site, seeds: unique.filter(d => d.links).map(d => d.url), until: Math.min(stop, Date.now() + 42000), trail });
+    const choice = list && await gemini(PICK(cpt, dx, list.links.map(l => l.text.slice(0, 110) + (l.text.length < 12 ? " " + spaced(l.url.split("/").pop()).slice(0, 60) : ""))), { until: stop }).then(x => json(x.text)).catch(() => null);
+    if (choice) {
+      service = service || String(choice.service || "").slice(0, 90);
+      const want = [...new Set((Array.isArray(choice.picks) ? choice.picks : []).map(n => list.links[+n - 1]).filter(Boolean))].slice(0, 6), get = u => open(u, list.hosts, stop, trail).catch(() => null);
+      const got = (await Promise.all(want.map(async l => {
+        let d = await get(l.url);
+        // Some titles open a short page that only links the policy file.
+        if (d && d.links && !listed(d.text, cpt)) { const file = d.links.find(x => /\.pdf/i.test(x.url) && !OTHER_TOPIC.test(x.url) && within(new URL(x.url).hostname, list.hosts)); d = (file && await get(file.url)) || d; }
+        return d && d.text.length > 1200 ? { ...d, title: l.text.slice(0, 110) } : null;
+      }))).filter(Boolean);
+      // A Medicare or Medicaid answer needs a policy that says it applies to those plans.
+      const fits = d => !wrongPlan(d, type) && !wrongState(d, type, state) && (type === "commercial" || new RegExp(type === "ma" ? "medicare" : "medicaid|all lines of business", "i").test(d.text.slice(0, 8000)));
+      docs = got.filter(d => listed(d.text, cpt) && fits(d) && !stale(d)).slice(0, 3);
+      closest = { got, page: list.page, total: list.links.length };
+      log("any library", { payer, cpt, ms: Date.now() - t0, titles: list.links.length, service, picked: want.map(l => l.text.slice(0, 60)), opened: got.map(d => ({ u: d.url.slice(8, 130), chars: d.text.length, listed: listed(d.text, cpt), fits: fits(d) })), trail: trail.slice(-6) });
+    }
+  }
 
   if (!docs.length) {
     const other = unique.find(d => listed(d.text, cpt) && unfit(d) && (kind === "auth" || !authList(d)));
     if (other) {
-      const dual = dualOnly(other), med = !dual && /medicaid/i.test(other.title + other.text.slice(0, 2500)), st = statesOf(other).map(n => STATES[n]).join(", ");
+      const dual = dualOnly(other), med = !dual && /medicaid/i.test((other.title + other.text.slice(0, 2500)).replace(/medicare\s+(and|&)\s+medicaid/gi, "")), st = statesOf(other).map(n => STATES[n]).join(", ");
       return { status: "unknown", service, found: "No " + name + (kind === "auth" ? " prior auth list" : " policy") + " naming " + cpt + " was found. " + (med ? "A Medicaid" + (st ? " (" + st + ")" : "") + " document" : dual ? "A list for a dual Medicare-Medicaid plan" : "A document for another plan type") + " does name it, but it does not apply to this claim.",
         action: "If the patient has that plan, change the payer type" + (med ? " and state" : "") + " above and check again.", source: { label: "Other plan: " + label(other), url: other.url } };
     }
+    if (closest) return { status: "unknown", service, found: "No " + name + " policy naming " + cpt + " was found. " + (closest.got.length ? "Closest checked: " + closest.got.slice(0, 3).map(d => d.title).join("; ") + "." : "None of the " + closest.total + " titles on its policy list looked close."),
+      action: "Ask the payer which policy applies. This is not a sign that it is covered.", source: closest.got[0] ? { label: "Closest policy: " + closest.got[0].title, url: closest.got[0].url } : { label: payer + " policy list", url: closest.page } };
     const near = unique.find(d => !unfit(d));
     return { status: "unknown", service, found: (kind === "auth" ? "No published prior auth list" : "No published policy") + " naming " + cpt + " was found for " + payer + " " + PLAN[type] + " plans.",
       action: kind === "auth" ? "Check the payer's portal or call before billing." : "Ask the payer which policy applies. This is not a sign that it is covered.",
@@ -425,6 +559,8 @@ async function livePolicy({ kind, type, payer, state, cpt, dx, month, pos = "" }
   if (a.status === "covered_if" && /interqual|\bmcg\b/i.test(quote)) return save({ ...base, status: "look", found: why || payer + " covers " + cpt + " only when outside criteria are met.", action: "The criteria are in " + (/interqual/i.test(quote) ? "InterQual" : "MCG") + ", not in this policy. Check them in the payer's portal." });
   const needs = (Array.isArray(a.needs) ? a.needs : []).map(n => String(n).replace(/\s+/g, " ").trim().slice(0, 180)).filter(Boolean).slice(0, 6);
   const quoteNo = NEGATIVE.test(quote);
+  // "Not covered for all other indications" turns on the diagnosis. A biller must look, since another documented one may fit.
+  if (a.status === "not_covered" && /(?<!and )(?<!or )(all|any) other (indications|conditions|uses|diagnos)/i.test(quote)) return save({ ...base, status: "look", found: why, action: "The policy covers this only for certain reasons, and " + dx + " does not seem to be one. Check the notes. Only bill what is documented." });
   if (a.status === "not_covered" && (quoteNo || headNo || lead)) return save({ ...base, status: "fix", found: why || payer + " does not cover " + cpt + ".", action: "Expect a denial. Read the policy before billing." });
   if (a.status === "not_covered" || (/^covered/.test(a.status) && headNo)) return { ...base, status: "look", found: "The policy has mixed wording about " + cpt + ". " + why, action: "Read the policy before billing." };
   if (a.status === "covered_if") return save({ ...base, status: "look", needs, found: why, action: a.dxFits === "no" ? "The policy does not seem to cover it for " + dx + ". Check the notes. Only bill what is documented." : a.anyOne === true && needs.length > 1 ? "The chart needs to show at least one of these." : "Confirm the chart shows what the policy asks for." });
@@ -434,4 +570,4 @@ async function livePolicy({ kind, type, payer, state, cpt, dx, month, pos = "" }
   return { ...base, status: "unknown", found: why || "The policy does not say clearly whether " + cpt + " is covered.", action: "Read the policy before billing." };
 }
 
-module.exports = { STATES, POS, livePolicy, open, Gap, _test: { mentions, dateOf, startOf, SETUPS, toText, headingFor, trim, wrongPlan, allowedFor, norm } };
+module.exports = { STATES, POS, livePolicy, open, Gap, _test: { mentions, dateOf, startOf, SETUPS, toText, headingFor, trim, wrongPlan, allowedFor, norm, ownName, findList } };
