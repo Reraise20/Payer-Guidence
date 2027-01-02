@@ -20,6 +20,7 @@
 const { livePolicy, Gap, STATES } = require("./_policy.js");
 
 const NCCI_PAGE = "https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-procedure-procedure-ptp-edits";
+const MUE_PAGE  = "https://www.cms.gov/medicare/coding-billing/national-correct-coding-initiative-ncci-edits/medicare-ncci-medically-unlikely-edits-mues";
 const PFS_PAGE  = "https://www.cms.gov/medicare/payment/fee-schedules/physician/pfs-relative-value-files";
 
 // Commercial payers whose own published policy says claims must follow the NCCI edits.
@@ -78,8 +79,9 @@ function readClaim(b) {
   c.lines = [];
   for (let i = 0; i < raw.length; i++) {
     const r = raw[i] || {}, at = "Line " + (i + 1) + ": ";
-    const l = { cpt: split(r.cpt).join(""), mods: split(r.mod), dx: uniq(split(r.dx)) };
+    const l = { cpt: split(r.cpt).join(""), mods: split(r.mod), dx: uniq(split(r.dx)), units: r.units === undefined || r.units === "" ? 1 : Number(r.units) };
     if (!CPT_RE.test(l.cpt)) return { error: at + "enter a valid CPT or HCPCS code." };
+    if (!Number.isInteger(l.units) || l.units < 1 || l.units > 9999) return { error: at + "enter the units as a whole number, such as 1." };
     if (l.mods.length > 4 || l.mods.some(m => !/^[0-9A-Z]{2}$/.test(m))) return { error: at + "enter up to four two-character modifiers, such as 59 or XS." };
     if (!l.dx.length || l.dx.length > 4 || l.dx.some(d => !DX_RE.test(d))) return { error: at + "enter one to four diagnosis codes with the decimal, such as K63.5." };
     c.lines.push(l);
@@ -143,7 +145,40 @@ async function checkBundling(c, cpts) {
   return out.map(o => ({ ...o, source }));
 }
 
-// ── 3. Medical necessity (Original Medicare only) ───────────────────────────
+// ── 3. Units (CMS medically unlikely edits) ─────────────────────────────────
+// All lines are treated as one date of service.
+async function checkUnits(c, cpts) {
+  if (c.type === "medicaid") return [{ status: "skip", found: "Medicaid has its own unit limits, and they are not loaded." }];
+  const quarter = c.month.slice(0, 4) + "Q" + Math.ceil(+c.month.slice(5) / 3);
+  let rel;
+  try { rel = (await db("mue_releases?select=release&quarter=eq." + quarter))[0]; }
+  catch (e) { if (!/: 404$/.test(e.message)) throw e; }   // the table is not there yet
+  if (!rel) return [{ status: "skip", found: "CMS unit limits for " + quarter.slice(4) + " " + quarter.slice(0, 4) + " are not saved." }];
+  const rows = new Map((await db("mue_limits?release=eq." + encodeURIComponent(rel.release) + "&code=in.(" + cpts.join(",") + ")&select=code,units,mai")).map(r => [r.code, r]));
+  const source = { label: "CMS unit limits (MUE) " + quarter.slice(4) + " " + quarter.slice(0, 4), url: MUE_PAGE };
+  const medicare = c.type === "medicare", caveat = medicare ? "" : " This is a Medicare limit. Confirm that " + c.payer + " follows it.";
+  const n = (k, w) => k + " " + w + (k === 1 ? "" : "s"), out = [], good = [], none = [];
+  for (const code of cpts) {
+    const lines = c.lines.filter(l => l.cpt === code), total = lines.reduce((t, l) => t + l.units, 0), top = Math.max(...lines.map(l => l.units)), m = rows.get(code);
+    if (!m) { none.push({ code, total }); continue; }
+    const perLine = m.mai === 1, billed = perLine ? top : total;
+    if (billed <= m.units) { good.push(code + " (" + total + " billed, limit " + m.units + (perLine ? " per line" : " per day") + ")"); continue; }
+    const mods = lines.flatMap(l => l.mods), sides = mods.includes("50") || (mods.includes("LT") && mods.includes("RT"));
+    const action = m.units === 0 ? "CMS allows no units of this code on a professional claim. Check the code."
+      : sides && total === 2 && m.units === 1 ? "If both sides were done, Medicare wants one line with modifier 50 and 1 unit."
+      : perLine ? "Correct the units if they are wrong. If the notes support them all, split them onto separate lines with the modifier that fits, such as 76, 91 or 59."
+      : m.mai === 2 ? "Correct the units. This is a fixed daily limit: a modifier will not get past it, and an appeal for the extra units is not expected to work."
+      : "Correct the units if they are wrong. A modifier will not get past this daily limit. If every unit was done and needed, expect a denial and appeal with the records.";
+    out.push({ status: medicare ? "fix" : "look", found: code + " has " + n(billed, "unit") + (perLine ? " on one line" : " for the day") + ". The CMS limit is " + m.units + (perLine ? " per line." : " per day.") + " Extra units are often denied as CARC 151." + caveat, action });
+  }
+  const many = none.filter(x => x.total > 1).map(x => x.code), one = none.filter(x => x.total <= 1).map(x => x.code);
+  if (many.length) out.push({ status: "unknown", found: "CMS publishes no unit limit for " + list(many) + ". Some limits are kept confidential.", action: "Confirm the notes support the units billed." });
+  if (good.length) out.push({ status: "ok", found: "Within the CMS limit: " + list(good) + "." });
+  if (one.length) out.push({ status: "ok", found: "1 unit of " + list(one) + ". CMS publishes no limit for " + (one.length > 1 ? "these codes." : "this code.") });
+  return out.map(o => ({ ...o, source }));
+}
+
+// ── 4. Medical necessity (Original Medicare only) ───────────────────────────
 async function checkNecessity(c) {
   const macs = STATE_MACS.filter(m => m[2].includes(c.state));
   const pairs = [...new Map(c.lines.flatMap(l => l.dx.map(dx => [l.cpt + "|" + dx, { cpt: l.cpt, dx }]))).values()].slice(0, 40);
@@ -219,6 +254,7 @@ module.exports = async (req, res) => {
   const groups = await Promise.all([
     run("Codes", () => checkCodes(claim, cpts)),
     run("Bundling", () => checkBundling(claim, cpts)),
+    run("Units", () => checkUnits(claim, cpts)),
     ...(claim.type === "medicare" ? [run("Medical necessity", () => checkNecessity(claim))] : [])
   ]);
   const checks = groups.flat();
